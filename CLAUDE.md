@@ -37,6 +37,9 @@ Colors: RGB565 without byte swap is correct (verified).
 - COM port busy ("Zugriff verweigert"): usually leftover VS Code `idf_monitor` processes.
   Ask Marcel before killing processes Claude did not start.
 - `esp_audio_codec` is pinned to ~2.5.0: 2.6+ requires P4 chip rev >= 3.0 and fails the build.
+- Wi-Fi credentials: `main/wifi_secrets.h` (git-ignored, template `wifi_secrets.h.example`). Never read,
+  print or commit it. `main.c` includes it via `__has_include`, which ninja does not track: after
+  creating or deleting the file, touch `main/main.c`.
 - After changing `sdkconfig.defaults`, delete `sdkconfig` so it gets regenerated.
 
 ## Code layout and conventions

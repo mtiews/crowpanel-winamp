@@ -10,8 +10,8 @@ Project overview: [README.md](README.md)
 | 2 | Display, touch, backlight working (`components/board`) | done |
 | 3 | Audio output on the directly connected speakers | done |
 | 4 | Audio pipeline from SD card: WAV -> MP3 | done |
-| 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | in progress: scan works |
-| 6 | Internet radio (MP3/AAC streams) | open |
+| 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | done |
+| 6 | Internet radio (MP3/AAC streams) | next |
 | 7 | Player UI in retro style | open |
 | 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
 | 9 | Spotify via cspot | open, verify it still works first |
@@ -42,8 +42,9 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - `components/net`: esp_hosted 3.1 + esp_wifi_remote 1.6, SDIO slot 1, 4-bit, 40 MHz
 - Scan works. The C6 runs esp_hosted firmware 2.3.0; the 3.x host runs it in compatibility mode
   and logs "major version mismatch - OTA coprocessor from host"
-- Next: connect to the home Wi-Fi (credentials outside git), then optionally update the C6
-  firmware to 3.x via host OTA
+- Station connect works (credentials in git-ignored `main/wifi_secrets.h`, auto-reconnect)
+- Open: update the C6 firmware to 3.x via host OTA (optional, current setup works)
+- Later: enter credentials on the touchscreen and store them in NVS (step 7)
 
 ### 6. Internet radio
 

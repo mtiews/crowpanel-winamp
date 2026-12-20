@@ -38,6 +38,7 @@ static void splash_create(lv_display_t *disp)
 
 /* ---------- SD card test: play every audio file in the card's root folder ---------- */
 #define MAX_TRACKS          64
+#define SD_AUTOPLAY         0       /* 1 = play all tracks on boot (SD test) */
 #define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 
 static SemaphoreHandle_t s_track_done;
@@ -120,7 +121,7 @@ static void sd_play_task(void *arg)
         }
     }
 
-    for (size_t i = 0; i < count; i++) {
+    for (size_t i = 0; SD_AUTOPLAY && i < count; i++) {
         ESP_LOGI(TAG, "track %u/%u", (unsigned)(i + 1), (unsigned)count);
         player_play(tracks[i]);
         xSemaphoreTake(s_track_done, portMAX_DELAY);

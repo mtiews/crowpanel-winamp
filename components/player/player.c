@@ -35,6 +35,11 @@ static player_event_cb_t s_cb;
 static void *s_cb_ctx;
 static volatile uint8_t s_volume = DEFAULT_VOLUME;
 
+#define META_TEXT_MAX 128
+static portMUX_TYPE s_meta_lock = portMUX_INITIALIZER_UNLOCKED;
+static char s_station[META_TEXT_MAX];
+static char s_title[META_TEXT_MAX];
+
 static void emit(player_event_t ev)
 {
     if (s_cb) {
@@ -69,6 +74,20 @@ static esp_err_t output_pcm(const uint8_t *pcm, uint32_t bytes, uint8_t channels
     return board_audio_write(s_stereo, frames, NULL, portMAX_DELAY);
 }
 
+static void set_meta(const char *station, const char *title)
+{
+    taskENTER_CRITICAL(&s_meta_lock);
+    strlcpy(s_station, station, sizeof(s_station));
+    strlcpy(s_title, title, sizeof(s_title));
+    taskEXIT_CRITICAL(&s_meta_lock);
+}
+
+static void on_source_meta(void *ctx, const char *station, const char *title)
+{
+    set_meta(station, title);
+    emit(PLAYER_EVENT_META);
+}
+
 static bool is_url(const char *path)
 {
     return strncasecmp(path, "http://", 7) == 0 || strncasecmp(path, "https://", 8) == 0;
@@ -77,7 +96,8 @@ static bool is_url(const char *path)
 /* Returns the event that ended playback; a pending command stays in the queue */
 static player_event_t play_file(const char *path)
 {
-    source_t *src = is_url(path) ? source_http_open(path) : source_file_open(path);
+    set_meta("", "");
+    source_t *src = is_url(path) ? source_http_open(path, on_source_meta, NULL) : source_file_open(path);
     if (!src) {
         return PLAYER_EVENT_ERROR;
     }
@@ -232,4 +252,16 @@ void player_set_volume(uint8_t percent)
 uint8_t player_get_volume(void)
 {
     return s_volume;
+}
+
+void player_get_meta(char *station, size_t station_size, char *title, size_t title_size)
+{
+    taskENTER_CRITICAL(&s_meta_lock);
+    if (station && station_size) {
+        strlcpy(station, s_station, station_size);
+    }
+    if (title && title_size) {
+        strlcpy(title, s_title, title_size);
+    }
+    taskEXIT_CRITICAL(&s_meta_lock);
 }

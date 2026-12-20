@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -17,6 +18,7 @@ typedef enum {
     PLAYER_EVENT_FINISHED,  /* track played to the end */
     PLAYER_EVENT_STOPPED,   /* stopped by player_stop() or a new player_play() */
     PLAYER_EVENT_ERROR,     /* file could not be opened or decoded */
+    PLAYER_EVENT_META,      /* station name or title changed, see player_get_meta() */
 } player_event_t;
 
 /** Called from the player task - keep it short, do not call LVGL without lvgl_port_lock(). */
@@ -41,6 +43,11 @@ esp_err_t player_stop(void);
 void player_set_volume(uint8_t percent);
 
 uint8_t player_get_volume(void);
+
+/**
+ * @brief Current stream metadata (UTF-8, empty when unknown). Buffers may be NULL.
+ */
+void player_get_meta(char *station, size_t station_size, char *title, size_t title_size);
 
 #ifdef __cplusplus
 }

@@ -44,6 +44,7 @@ static void splash_create(lv_display_t *disp)
 #define MAX_TRACKS          64
 #define RADIO_TEST_URL      "http://stream.sunshine-live.de/live/mp3-192"
 #define RADIO_TEST_MS       60000   /* radio test stops after this time */
+#define TEST_VOLUME         20      /* keep tests quiet */
 #define SD_AUTOPLAY         0       /* 1 = play all tracks on boot (SD test) */
 #define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 
@@ -51,6 +52,12 @@ static SemaphoreHandle_t s_track_done;
 
 static void on_player_event(player_event_t ev, void *ctx)
 {
+    if (ev == PLAYER_EVENT_META) {
+        char station[64], title[128];
+        player_get_meta(station, sizeof(station), title, sizeof(title));
+        ESP_LOGI(TAG, "now playing: [%s] %s", station, title);
+        return;
+    }
     if (ev != PLAYER_EVENT_STARTED) {
         xSemaphoreGive(s_track_done);
     }
@@ -157,6 +164,7 @@ void app_main(void)
     ESP_ERROR_CHECK(board_audio_init(AUDIO_SAMPLE_RATE));
     s_track_done = xSemaphoreCreateBinary();
     ESP_ERROR_CHECK(player_init(on_player_event, NULL));
+    player_set_volume(TEST_VOLUME);
     if (board_sd_mount() == ESP_OK) {
         xTaskCreate(sd_play_task, "sd_play", 4096, NULL, 5, NULL);
     }

@@ -51,8 +51,11 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - `player_play()` accepts http(s) URLs: fetch task -> 256 KB PSRAM stream buffer -> decoder,
   64 KB prebuffer, redirects followed, format from Content-Type
 - Verified: sunshine live MP3 192 kbit/s, no dropouts over 60 s
-- Open: reconnect when the stream drops, ICY metadata (station name, current title),
-  station list, AAC stream test
+- Live streams reconnect automatically (backoff 1..10 s); verified with a forced Wi-Fi drop of
+  ~7 s, the buffer bridged it without a gap. Underrun -> full rebuffer instead of stuttering
+- ICY metadata: station name (`icy-name`) and `StreamTitle`, Latin-1 converted to UTF-8,
+  `player_get_meta()` + `PLAYER_EVENT_META`. Note: sunshine live sends no song titles
+- Open: station list, AAC stream test
 
 ### 7. Player UI
 

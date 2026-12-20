@@ -22,4 +22,7 @@ struct source {
 esp_audio_simple_dec_type_t source_type_from_ext(const char *path);
 
 source_t *source_file_open(const char *path);
-source_t *source_http_open(const char *url);
+/* Stream metadata changed (called from the fetch task). Strings are UTF-8, may be empty. */
+typedef void (*source_meta_cb_t)(void *ctx, const char *station, const char *title);
+
+source_t *source_http_open(const char *url, source_meta_cb_t meta_cb, void *meta_ctx);

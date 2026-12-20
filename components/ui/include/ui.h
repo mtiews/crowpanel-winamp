@@ -1,6 +1,6 @@
 /*
  * Player UI: retro LCD display with spectrum analyzer, transport controls, volume and
- * playlists for radio stations and SD card tracks. Talks to the player only via its public API.
+ * a radio station list and a folder browser for the SD card. Talks to the player only via its public API.
  */
 #pragma once
 
@@ -23,16 +23,18 @@ typedef struct {
 typedef struct {
     uint8_t brightness;                                 /* current backlight, percent */
     void (*set_brightness)(uint8_t percent, bool persist);  /* persist: user let go */
+    const char *sd_folder;                              /* folder to open first, NULL: root */
+    void (*save_sd_folder)(const char *path);           /* browser changed folder; may be NULL */
 } ui_hooks_t;
 
 /**
- * @brief Build the UI. Call with the LVGL lock held. The lists must stay valid.
+ * @brief Build the UI. Call with the LVGL lock held. The station list must stay valid.
  *
- * @param tracks  full paths of the audio files on the SD card (may be empty)
- * @param hooks   device functions for the settings screen (copied)
+ * @param sd_root  mount point of the SD card, NULL when there is no card
+ * @param hooks    device functions (copied)
  */
 void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_count,
-             char *const *tracks, size_t track_count, const ui_hooks_t *hooks);
+             const char *sd_root, const ui_hooks_t *hooks);
 
 /**
  * @brief Time of the last UI refresh (esp_timer microseconds), to detect a stalled UI.

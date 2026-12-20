@@ -45,8 +45,11 @@ http://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac
 
 ### Music from the SD card
 
-Audio files (MP3, AAC, WAV) anywhere on the card, up to 4 folder levels deep, sorted by path.
-The SD tab shows the file names, the folder is shown as album.
+The SD tab is a folder browser: sub-folders first (amber), then the audio files (MP3, AAC, M4A,
+WAV, FLAC, OGG), sorted by name with numbers compared by value (`2 - x` before `10 - x`).
+Tapping a file plays the rest of its folder in that order and stops at the end; prev/next stay
+in the folder. The top row goes back to the parent folder. The last opened folder is kept across
+restarts. Up to 500 entries per folder are shown.
 
 ### USB speaker
 
@@ -77,6 +80,7 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/net` | Wi-Fi via the C6, known networks in NVS |
 | `components/player` | Sources (file, HTTP/ICY), decoding, output routing, spectrum |
 | `components/usb_audio` | USB host audio output (UAC 1.0) |
+| `components/library` | SD card folder listing, natural sort order |
 | `components/ui` | LVGL player screen and settings screen |
 | `main` | Application entry, SD library scan, station list (`radio.m3u`) |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |

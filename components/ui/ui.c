@@ -1,8 +1,10 @@
 #include "ui.h"
 #include "ui_priv.h"
+#include "library.h"
 #include "net.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
@@ -16,13 +18,21 @@
 
 typedef enum { MODE_RADIO, MODE_SD } ui_mode_t;
 
+#define ROW_UP          (-1)        /* list tag of the ".." row */
+#define PATH_MAX_LEN    300
+
 static const ui_station_t *s_stations;
 static size_t s_station_count;
-static char *const *s_tracks;
-static size_t s_track_count;
+static const char *s_sd_root;       /* NULL: no SD card */
+static ui_hooks_t s_hooks;
+
+/* The browser shows one folder; tapping a file plays that folder (the queue) from there on */
+static library_dir_t s_browse;
+static library_dir_t s_queue;
+static int s_track = -1;            /* playing entry in s_queue */
 
 static ui_mode_t s_mode = MODE_RADIO;
-static int s_index = -1;            /* current entry in the active list */
+static int s_index = -1;            /* playing radio station */
 static volatile bool s_track_finished;
 static volatile bool s_track_error;
 
@@ -151,30 +161,80 @@ static void highlight(lv_obj_t *list, int index)
     }
 }
 
-static void play_index(ui_mode_t mode, int index)
+static bool browse_at_root(void)
 {
-    const size_t count = (mode == MODE_RADIO) ? s_station_count : s_track_count;
-    if (count == 0) {
+    return !s_browse.path || strcmp(s_browse.path, s_sd_root) == 0;
+}
+
+/* Row of the playing track in the browser list, -1 when its folder is not shown */
+static int playing_row(void)
+{
+    if (s_mode != MODE_SD || s_track < 0 || !s_browse.path || !s_queue.path ||
+        strcmp(s_browse.path, s_queue.path) != 0) {
+        return -1;
+    }
+    return s_track + (browse_at_root() ? 0 : 1);
+}
+
+static void update_highlight(void)
+{
+    highlight(s_radio_list, s_mode == MODE_RADIO ? s_index : -1);
+    highlight(s_sd_list, playing_row());
+}
+
+static void play_station(int index)
+{
+    if (s_station_count == 0) {
         return;
     }
     if (index < 0) {
-        index = (int)count - 1;
-    } else if (index >= (int)count) {
+        index = (int)s_station_count - 1;
+    } else if (index >= (int)s_station_count) {
         index = 0;
     }
-    s_mode = mode;
+    s_mode = MODE_RADIO;
     s_index = index;
     s_track_finished = false;
     s_track_error = false;
-    player_play(mode == MODE_RADIO ? s_stations[index].url : s_tracks[index]);
-    highlight(s_radio_list, mode == MODE_RADIO ? index : -1);
-    highlight(s_sd_list, mode == MODE_SD ? index : -1);
+    player_play(s_stations[index].url);
+    update_highlight();
 }
 
-static void on_list_click(lv_event_t *e)
+/* Play file entry @p index of the queue folder; outside the files wrap or stop */
+static void play_track(int index, bool wrap)
 {
-    const intptr_t v = (intptr_t)lv_event_get_user_data(e);
-    play_index(v >= 0x10000 ? MODE_SD : MODE_RADIO, (int)(v & 0xFFFF));
+    const int first = (int)s_queue.dir_count, last = (int)s_queue.count - 1;
+    if (last < first) {
+        return;     /* no files */
+    }
+    if (index < first || index > last) {
+        if (!wrap) {
+            return;     /* end of the folder */
+        }
+        index = index < first ? last : first;
+    }
+    char path[PATH_MAX_LEN];
+    library_dir_entry_path(&s_queue, index, path, sizeof(path));
+    s_mode = MODE_SD;
+    s_track = index;
+    s_track_finished = false;
+    s_track_error = false;
+    player_play(path);
+    update_highlight();
+}
+
+static void play_current(void)
+{
+    if (s_mode == MODE_RADIO) {
+        play_station(s_index < 0 ? 0 : s_index);
+    } else if (s_queue.path) {
+        play_track(s_track < 0 ? (int)s_queue.dir_count : s_track, true);
+    }
+}
+
+static void on_station_click(lv_event_t *e)
+{
+    play_station((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void on_play(lv_event_t *e)
@@ -184,7 +244,7 @@ static void on_play(lv_event_t *e)
     if (st.state == PLAYER_STATE_PAUSED) {
         player_toggle_pause();
     } else if (st.state == PLAYER_STATE_IDLE) {
-        play_index(s_mode, s_index < 0 ? 0 : s_index);
+        play_current();
     }
 }
 
@@ -200,12 +260,20 @@ static void on_stop(lv_event_t *e)
 
 static void on_prev(lv_event_t *e)
 {
-    play_index(s_mode, s_index - 1);
+    if (s_mode == MODE_RADIO) {
+        play_station(s_index - 1);
+    } else {
+        play_track(s_track - 1, true);
+    }
 }
 
 static void on_next(lv_event_t *e)
 {
-    play_index(s_mode, s_index + 1);
+    if (s_mode == MODE_RADIO) {
+        play_station(s_index + 1);
+    } else {
+        play_track(s_track + 1, true);
+    }
 }
 
 static void on_volume(lv_event_t *e)
@@ -329,7 +397,7 @@ static void ui_tick(lv_timer_t *t)
     if (s_track_finished) {
         s_track_finished = false;
         if (s_mode == MODE_SD) {
-            play_index(MODE_SD, s_index + 1);   /* continue with the next track */
+            play_track(s_track + 1, false);     /* next file of the folder, stop at its end */
         }
     }
 
@@ -364,7 +432,8 @@ static void ui_tick(lv_timer_t *t)
 
     /* Title and subtitle */
     char title[128] = "", sub[128] = "";
-    if (s_index >= 0 && st.state != PLAYER_STATE_IDLE) {
+    const bool have_item = s_mode == MODE_RADIO ? s_index >= 0 : s_track >= 0;
+    if (have_item && st.state != PLAYER_STATE_IDLE) {
         if (s_mode == MODE_RADIO) {
             char station[96];
             player_get_meta(station, sizeof(station), title, sizeof(title));
@@ -373,8 +442,10 @@ static void ui_tick(lv_timer_t *t)
                 strlcpy(title, station[0] ? station : s_stations[s_index].name, sizeof(title));
             }
         } else {
-            track_name(s_tracks[s_index], title, sizeof(title));
-            track_folder(s_tracks[s_index], sub, sizeof(sub));
+            char path[PATH_MAX_LEN];
+            library_dir_entry_path(&s_queue, s_track, path, sizeof(path));
+            track_name(path, title, sizeof(title));
+            track_folder(path, sub, sizeof(sub));
         }
     } else {
         strlcpy(title, "CROWPANEL PLAYER", sizeof(title));
@@ -415,7 +486,7 @@ static lv_obj_t *transport_button(lv_obj_t *parent, const char *symbol, int x, i
 }
 
 /* Shared row styles: one copy for all list rows instead of local styles per row */
-static lv_style_t s_row_style, s_row_checked, s_row_pressed;
+static lv_style_t s_row_style, s_row_checked, s_row_pressed, s_row_folder;
 
 static void list_styles_init(void)
 {
@@ -439,6 +510,9 @@ static void list_styles_init(void)
 
     lv_style_init(&s_row_pressed);
     lv_style_set_bg_color(&s_row_pressed, lv_color_hex(0x1b4d2b));
+
+    lv_style_init(&s_row_folder);
+    lv_style_set_text_color(&s_row_folder, COL_ACCENT);
 }
 
 static lv_obj_t *playlist_create(lv_obj_t *tab)
@@ -455,27 +529,157 @@ static lv_obj_t *playlist_create(lv_obj_t *tab)
     return list;
 }
 
-static void playlist_add(lv_obj_t *list, const char *text, intptr_t tag)
+/* A row is a single clickable label: half the objects of button + label. cb NULL: info row */
+static lv_obj_t *playlist_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag)
 {
-    /* A row is a single clickable label: half the objects of button + label */
     lv_obj_t *row = lv_label_create(list);
     lv_obj_add_style(row, &s_row_style, 0);
     lv_obj_add_style(row, &s_row_checked, LV_STATE_CHECKED);
     lv_obj_add_style(row, &s_row_pressed, LV_STATE_PRESSED);
     lv_label_set_long_mode(row, LV_LABEL_LONG_MODE_DOTS);
     lv_label_set_text(row, text);
-    lv_obj_set_clickable(row, true);
-    lv_obj_add_event_cb(row, on_list_click, LV_EVENT_CLICKED, (void *)tag);
+    if (cb) {
+        lv_obj_set_clickable(row, true);
+        lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, (void *)tag);
+    }
+    return row;
+}
+
+/* ---------- SD card browser ---------- */
+
+static void on_sd_click(lv_event_t *e);
+
+/* Show folder @p path; scroll to entry @p select (may be NULL). Returns false if unreadable. */
+static bool browse_open(const char *path, const char *select)
+{
+    library_dir_t dir;
+    if (library_dir_read(path, &dir) != ESP_OK) {
+        return false;
+    }
+    library_dir_free(&s_browse);
+    s_browse = dir;
+
+    lv_obj_clean(s_sd_list);
+    if (!browse_at_root()) {
+        const char *name = strrchr(s_browse.path, '/') + 1;
+        char text[160];
+        snprintf(text, sizeof(text), LV_SYMBOL_LEFT "  %s", name);
+        lv_obj_add_style(playlist_add(s_sd_list, text, on_sd_click, ROW_UP), &s_row_folder, 0);
+    }
+    lv_obj_t *selected = NULL;
+    char text[160];
+    for (size_t i = 0; i < s_browse.count; i++) {
+        lv_obj_t *row;
+        if (i < s_browse.dir_count) {
+            snprintf(text, sizeof(text), LV_SYMBOL_DIRECTORY "  %s", s_browse.names[i]);
+            row = playlist_add(s_sd_list, text, on_sd_click, (intptr_t)i);
+            lv_obj_add_style(row, &s_row_folder, 0);
+        } else {
+            track_name(s_browse.names[i], text, sizeof(text));
+            row = playlist_add(s_sd_list, text, on_sd_click, (intptr_t)i);
+        }
+        if (select && strcmp(s_browse.names[i], select) == 0) {
+            selected = row;
+        }
+    }
+    if (s_browse.count == 0) {
+        playlist_add(s_sd_list, "(no music here)", NULL, 0);
+    }
+    lv_obj_update_layout(s_sd_list);
+    lv_obj_scroll_to_y(s_sd_list, 0, LV_ANIM_OFF);
+    if (selected) {
+        lv_obj_scroll_to_view(selected, LV_ANIM_OFF);
+    }
+    update_highlight();
+    if (s_hooks.save_sd_folder) {
+        s_hooks.save_sd_folder(s_browse.path);
+    }
+    return true;
+}
+
+/* Folder change, run after the click event: it deletes the row that was clicked */
+typedef struct {
+    char path[PATH_MAX_LEN];
+    char select[PATH_MAX_LEN];
+} browse_request_t;
+
+static void browse_async(void *arg)
+{
+    browse_request_t *req = arg;
+    browse_open(req->path, req->select[0] ? req->select : NULL);
+    free(req);
+}
+
+static void on_sd_click(lv_event_t *e)
+{
+    const int tag = (int)(intptr_t)lv_event_get_user_data(e);
+    if (tag == ROW_UP || (tag >= 0 && (size_t)tag < s_browse.dir_count)) {
+        browse_request_t *req = calloc(1, sizeof(*req));
+        if (!req) {
+            return;
+        }
+        if (tag == ROW_UP) {
+            /* Back to the parent folder, with the folder we came from in view */
+            strlcpy(req->path, s_browse.path, sizeof(req->path));
+            char *slash = strrchr(req->path, '/');
+            strlcpy(req->select, slash + 1, sizeof(req->select));
+            *slash = '\0';
+        } else {
+            library_dir_entry_path(&s_browse, tag, req->path, sizeof(req->path));
+        }
+        if (lv_async_call(browse_async, req) != LV_RESULT_OK) {
+            free(req);
+        }
+        return;
+    }
+    if (tag < 0 || tag >= (int)s_browse.count) {
+        return;
+    }
+    /* A file: its folder becomes the queue (read again, so both lists own their copy) */
+    if (!s_queue.path || strcmp(s_queue.path, s_browse.path) != 0) {
+        library_dir_t queue;
+        if (library_dir_read(s_browse.path, &queue) != ESP_OK) {
+            return;
+        }
+        library_dir_free(&s_queue);
+        s_queue = queue;
+    }
+    /* Same sort order, but look the name up in case the folder changed in between */
+    for (size_t i = s_queue.dir_count; i < s_queue.count; i++) {
+        if (strcmp(s_queue.names[i], s_browse.names[tag]) == 0) {
+            play_track((int)i, false);
+            return;
+        }
+    }
+}
+
+static void browse_init(void)
+{
+    if (!s_sd_root) {
+        playlist_add(s_sd_list, "NO SD CARD", NULL, 0);
+        return;
+    }
+    const char *start = s_hooks.sd_folder;
+    const size_t root_len = strlen(s_sd_root);
+    const bool valid = start && strncmp(start, s_sd_root, root_len) == 0 &&
+                       (start[root_len] == '\0' || start[root_len] == '/');
+    if (!valid || !browse_open(start, NULL)) {
+        if (!browse_open(s_sd_root, NULL)) {
+            playlist_add(s_sd_list, "SD CARD UNREADABLE", NULL, 0);
+        }
+    }
 }
 
 void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_count,
-             char *const *tracks, size_t track_count, const ui_hooks_t *hooks)
+             const char *sd_root, const ui_hooks_t *hooks)
 {
     s_stations = stations;
     s_station_count = station_count;
-    s_tracks = tracks;
-    s_track_count = track_count;
-    if (station_count == 0 && track_count > 0) {
+    s_sd_root = sd_root;
+    if (hooks) {
+        s_hooks = *hooks;
+    }
+    if (station_count == 0 && sd_root) {
         s_mode = MODE_SD;
     }
 
@@ -566,10 +770,8 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_set_style_text_font(bar, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(bar, COL_TEXT, 0);
 
-    char tab_name[32];
     s_radio_list = playlist_create(lv_tabview_add_tab(tv, "RADIO"));
-    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD " %u", (unsigned)track_count);
-    s_sd_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
+    s_sd_list = playlist_create(lv_tabview_add_tab(tv, LV_SYMBOL_SD_CARD " SD"));
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
         lv_obj_t *tab_btn = lv_obj_get_child(bar, i);
@@ -580,19 +782,15 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     }
 
     for (size_t i = 0; i < station_count; i++) {
-        playlist_add(s_radio_list, stations[i].name, (intptr_t)i);
+        playlist_add(s_radio_list, stations[i].name, on_station_click, (intptr_t)i);
     }
-    char name[160];
-    for (size_t i = 0; i < track_count; i++) {
-        track_name(tracks[i], name, sizeof(name));
-        playlist_add(s_sd_list, name, (intptr_t)(0x10000 | i));
-    }
+    browse_init();
     if (s_mode == MODE_SD) {
         lv_tabview_set_active(tv, 1, LV_ANIM_OFF);
     }
 
     const ui_fonts_t fonts = { .small = s_font_small, .list = s_font_list, .title = s_font_title };
-    ui_settings_create(&fonts, hooks, track_count);
+    ui_settings_create(&fonts, hooks, sd_root);
 
     lv_timer_create(ui_tick, UI_PERIOD_MS, NULL);
     ui_tick(NULL);

@@ -38,7 +38,7 @@ typedef enum {
     UI_SECTION_COUNT,
 } ui_section_t;
 
-void ui_settings_create(const ui_fonts_t *fonts, const ui_hooks_t *hooks, size_t track_count);
+void ui_settings_create(const ui_fonts_t *fonts, const ui_hooks_t *hooks, const char *sd_root);
 void ui_settings_open(ui_section_t section);    /* UI_SECTION_COUNT: the section used last */
 void ui_settings_tick(void);                    /* called from the UI timer */
 

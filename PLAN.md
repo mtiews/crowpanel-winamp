@@ -78,6 +78,8 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   (prev/play/pause/stop/next), volume slider, tabs for radio stations and SD tracks.
   SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
 - Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
+- SD tab as folder browser (`components/library`): one folder at a time, natural sort, a tapped
+  file plays the rest of its folder, last folder in NVS. Replaces the full-card scan at start-up
 - Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
 - Settings screen (gear button, or tap the Wi-Fi icon), kept off the player screen: menu left,
   page right. Sections: Wi-Fi, Display (brightness, stored in NVS `app`), About (firmware,

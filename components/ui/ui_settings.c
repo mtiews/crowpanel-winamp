@@ -9,6 +9,7 @@
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
+#include "library.h"
 #include "net.h"
 #include "ui_priv.h"
 
@@ -30,7 +31,7 @@ typedef struct {
 
 static ui_fonts_t s_fonts;
 static ui_hooks_t s_hooks;
-static size_t s_track_count;
+static const char *s_sd_root;
 
 static lv_obj_t *s_screen, *s_back_to;
 static lv_obj_t *s_nav[UI_SECTION_COUNT], *s_pages[UI_SECTION_COUNT];
@@ -148,7 +149,14 @@ static void about_create(lv_obj_t *page)
     about_row(page, row++, "WI-FI", text);
     s_about_dyn[ABOUT_AUDIO] = about_row(page, row++, "AUDIO OUT", "");
     s_about_dyn[ABOUT_NETWORK] = about_row(page, row++, "NETWORK", "");
-    snprintf(text, sizeof(text), "%u audio file(s)", (unsigned)s_track_count);
+    uint64_t total = 0, free_bytes = 0;
+    if (!s_sd_root) {
+        strlcpy(text, "not found", sizeof(text));
+    } else if (library_space(s_sd_root, &total, &free_bytes) == ESP_OK) {
+        snprintf(text, sizeof(text), "%.1f GB free of %.1f GB", free_bytes / 1e9, total / 1e9);
+    } else {
+        strlcpy(text, "mounted", sizeof(text));
+    }
     about_row(page, row++, "SD CARD", text);
     s_about_dyn[ABOUT_MEMORY] = about_row(page, row++, "FREE RAM", "");
     s_about_dyn[ABOUT_UPTIME] = about_row(page, row++, "UPTIME", "");
@@ -223,13 +231,13 @@ static void on_back(lv_event_t *e)
 
 /* ---------- public ---------- */
 
-void ui_settings_create(const ui_fonts_t *fonts, const ui_hooks_t *hooks, size_t track_count)
+void ui_settings_create(const ui_fonts_t *fonts, const ui_hooks_t *hooks, const char *sd_root)
 {
     s_fonts = *fonts;
     if (hooks) {
         s_hooks = *hooks;
     }
-    s_track_count = track_count;
+    s_sd_root = sd_root;
 
     s_screen = lv_obj_create(NULL);
     lv_obj_set_style_bg_color(s_screen, COL_BG, 0);

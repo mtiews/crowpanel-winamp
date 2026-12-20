@@ -8,7 +8,6 @@
 #include "player.h"
 #include "ui.h"
 #include "usb_audio.h"
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,10 +25,9 @@ static const char *TAG = "main";
 
 #define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 #define START_VOLUME        20      /* quiet start (-26 dB), adjustable in the UI */
-#define MAX_TRACKS          500
-#define SCAN_MAX_DEPTH      4
 #define NVS_NAMESPACE       "app"
 #define NVS_KEY_BRIGHTNESS  "brightness"
+#define NVS_KEY_SD_FOLDER   "sd_folder"
 #define DEFAULT_BRIGHTNESS  100
 #define STATIONS_FILE       BOARD_SD_MOUNT_POINT "/radio.m3u"
 #define MAX_STATIONS        200
@@ -43,69 +41,37 @@ static const ui_station_t s_default_stations[] = {
     { "Deutschlandfunk (AAC 256k)", "http://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac" },
 };
 
-static char *s_tracks[MAX_TRACKS];
 static bool s_sd_mounted;
+static char s_sd_folder[300];   /* last folder opened in the SD browser */
 
-/* ---------- SD card library ---------- */
+/* ---------- SD card ---------- */
 
-static bool is_audio_file(const char *name)
+/* Needs NVS, which net_init() sets up */
+static void sd_folder_load(void)
 {
-    static const char *exts[] = { ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg" };
-    const char *ext = strrchr(name, '.');
-    for (size_t i = 0; ext && i < sizeof(exts) / sizeof(exts[0]); i++) {
-        if (strcasecmp(ext, exts[i]) == 0) {
-            return true;
+    nvs_handle_t h;
+    size_t len = sizeof(s_sd_folder);
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_str(h, NVS_KEY_SD_FOLDER, s_sd_folder, &len) != ESP_OK) {
+            s_sd_folder[0] = '\0';
         }
+        nvs_close(h);
     }
-    return false;
 }
 
-static int cmp_str(const void *a, const void *b)
+/* Called by the UI on every folder change: write only when it differs */
+static void save_sd_folder(const char *path)
 {
-    return strcasecmp(*(const char *const *)a, *(const char *const *)b);
-}
-
-static size_t scan_dir(const char *path, char **tracks, size_t count, int depth)
-{
-    DIR *dir = opendir(path);
-    if (!dir) {
-        ESP_LOGW(TAG, "cannot open %s", path);
-        return count;
+    if (strcmp(path, s_sd_folder) == 0) {
+        return;
     }
-    struct dirent *e;
-    while ((e = readdir(dir)) && count < MAX_TRACKS) {
-        if (e->d_name[0] == '.') {
-            continue;   /* hidden files, also macOS "._" metadata files */
-        }
-        char *full = NULL;
-        if (asprintf(&full, "%s/%s", path, e->d_name) < 0) {
-            break;
-        }
-        if (e->d_type == DT_DIR) {
-            if (depth < SCAN_MAX_DEPTH && strcasecmp(e->d_name, "System Volume Information") != 0) {
-                count = scan_dir(full, tracks, count, depth + 1);
-            }
-            free(full);
-        } else if (e->d_type == DT_REG && is_audio_file(e->d_name)) {
-            tracks[count++] = full;
-        } else {
-            free(full);
-        }
+    strlcpy(s_sd_folder, path, sizeof(s_sd_folder));
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_str(h, NVS_KEY_SD_FOLDER, s_sd_folder);
+        nvs_commit(h);
+        nvs_close(h);
     }
-    closedir(dir);
-    return count;
-}
-
-static size_t library_scan(void)
-{
-    if (board_sd_mount() != ESP_OK) {
-        return 0;
-    }
-    s_sd_mounted = true;
-    const size_t count = scan_dir(BOARD_SD_MOUNT_POINT, s_tracks, 0, 0);
-    qsort(s_tracks, count, sizeof(s_tracks[0]), cmp_str);
-    ESP_LOGI(TAG, "%u audio file(s) on SD card", (unsigned)count);
-    return count;
 }
 
 /* ---------- radio stations (radio.m3u on the SD card) ---------- */
@@ -286,14 +252,20 @@ void app_main(void)
     ESP_ERROR_CHECK(player_init(ui_player_event, NULL));
     player_set_volume(START_VOLUME);
 
-    const size_t track_count = library_scan();
+    s_sd_mounted = board_sd_mount() == ESP_OK;
     const ui_station_t *stations = NULL;
     const size_t station_count = stations_get(&stations);
     const esp_err_t net_err = net_init();
-    const ui_hooks_t hooks = { .brightness = brightness_load(), .set_brightness = set_brightness };
+    sd_folder_load();
+    const ui_hooks_t hooks = {
+        .brightness = brightness_load(),
+        .set_brightness = set_brightness,
+        .sd_folder = s_sd_folder[0] ? s_sd_folder : NULL,
+        .save_sd_folder = save_sd_folder,
+    };
 
     if (lvgl_port_lock(0)) {
-        ui_init(disp, stations, station_count, s_tracks, track_count, &hooks);
+        ui_init(disp, stations, station_count, s_sd_mounted ? BOARD_SD_MOUNT_POINT : NULL, &hooks);
         lvgl_port_unlock();
     }
     /* Light up after the first frame has been rendered */

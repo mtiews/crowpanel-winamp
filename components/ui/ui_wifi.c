@@ -1,5 +1,5 @@
 /*
- * Wi-Fi settings tab: status, scan list and a dialog to connect (password via on-screen
+ * Wi-Fi settings page: status, scan list and a dialog to connect (password via on-screen
  * keyboard) or forget a network. All Wi-Fi work happens in the net component's task;
  * this file only renders its state.
  */
@@ -180,7 +180,7 @@ static void list_rebuild(void)
         lv_obj_t *name = lv_label_create(row);
         lv_obj_set_style_text_font(name, s_font_list, 0);
         lv_obj_set_style_text_color(name, ap->known || current ? COL_LCD_ON : COL_LCD_DIM, 0);
-        lv_obj_set_width(name, 230);
+        lv_obj_set_width(name, lv_pct(78));
         lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
         lv_label_set_text(name, ap->ssid);
 
@@ -204,21 +204,20 @@ void ui_wifi_create(lv_obj_t *tab, const lv_font_t *font_list, const lv_font_t *
 {
     s_font_list = font_list;
     s_font_small = font_small;
-    lv_obj_set_style_pad_all(tab, 0, 0);
-    lv_obj_set_style_bg_color(tab, COL_LCD, 0);
-    lv_obj_set_style_bg_opa(tab, LV_OPA_COVER, 0);
-    lv_obj_set_scrollable(tab, false);
+    lv_obj_update_layout(tab);
+    const int32_t w = lv_obj_get_content_width(tab);
+    const int32_t h = lv_obj_get_content_height(tab);
 
     s_status = lv_label_create(tab);
     lv_obj_set_style_text_font(s_status, font_small, 0);
     lv_obj_set_style_text_color(s_status, COL_LCD_ON, 0);
     lv_obj_set_pos(s_status, 8, 6);
-    lv_obj_set_width(s_status, 236);
+    lv_obj_set_width(s_status, w - 110);
     lv_label_set_long_mode(s_status, LV_LABEL_LONG_MODE_WRAP);
     lv_label_set_text(s_status, "");
 
     lv_obj_t *scan = lv_button_create(tab);
-    lv_obj_set_pos(scan, 252, 6);
+    lv_obj_set_pos(scan, w - 92, 6);
     lv_obj_set_size(scan, 84, 48);
     lv_obj_set_style_bg_color(scan, COL_PANEL_HI, 0);
     lv_obj_set_style_bg_color(scan, COL_ACCENT, LV_STATE_PRESSED);
@@ -234,7 +233,7 @@ void ui_wifi_create(lv_obj_t *tab, const lv_font_t *font_list, const lv_font_t *
 
     s_list = lv_obj_create(tab);
     lv_obj_set_pos(s_list, 0, 64);
-    lv_obj_set_size(s_list, lv_pct(100), 352);
+    lv_obj_set_size(s_list, lv_pct(100), h - 64);
     lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_bg_color(s_list, COL_LCD, 0);
     lv_obj_set_style_border_side(s_list, LV_BORDER_SIDE_TOP, 0);

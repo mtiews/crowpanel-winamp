@@ -73,7 +73,10 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
 - Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
 - Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
-- Wi-Fi tab: status, scan list, connect dialog with on-screen keyboard, forget. Up to 8 known
+- Settings screen (gear button, or tap the Wi-Fi icon), kept off the player screen: menu left,
+  page right. Sections: Wi-Fi, Display (brightness, stored in NVS `app`), About (firmware,
+  chip, C6 firmware, network, SD card, free RAM, uptime). New sections: `ui_settings.c`
+- Wi-Fi page: status, scan list, connect dialog with on-screen keyboard, forget. Up to 8 known
   networks in NVS (`net` namespace); at start and after a drop the strongest known one is joined.
   `wifi_secrets.h` only seeds the list. Note: passwords are stored unencrypted in NVS
 - Open: polish after feedback

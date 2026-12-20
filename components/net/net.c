@@ -1,5 +1,6 @@
 #include "net.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "esp_check.h"
@@ -386,12 +387,15 @@ static esp_err_t nvs_init(void)
     return err;
 }
 
+static char s_coproc_version[16];
+
 static void log_coprocessor_version(void)
 {
     esp_hosted_coprocessor_fwver_t ver = { 0 };
     if (esp_hosted_get_coprocessor_fwversion(&ver) == 0) {
-        ESP_LOGI(TAG, "C6 co-processor firmware: %lu.%lu.%lu", (unsigned long)ver.major1,
+        snprintf(s_coproc_version, sizeof(s_coproc_version), "%lu.%lu.%lu", (unsigned long)ver.major1,
                  (unsigned long)ver.minor1, (unsigned long)ver.patch1);
+        ESP_LOGI(TAG, "C6 co-processor firmware: %s", s_coproc_version);
     }
 }
 
@@ -500,6 +504,11 @@ esp_err_t net_forget(const char *ssid)
         esp_wifi_disconnect();  /* the disconnect event then looks for another known network */
     }
     return i >= 0 ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+const char *net_coprocessor_version(void)
+{
+    return s_coproc_version;
 }
 
 bool net_is_known(const char *ssid)

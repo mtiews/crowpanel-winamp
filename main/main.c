@@ -16,6 +16,7 @@
 #include "esp_lvgl_port.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 
 static const char *TAG = "main";
 
@@ -23,6 +24,9 @@ static const char *TAG = "main";
 #define START_VOLUME        20      /* quiet start, adjustable in the UI */
 #define MAX_TRACKS          500
 #define SCAN_MAX_DEPTH      4
+#define NVS_NAMESPACE       "app"
+#define NVS_KEY_BRIGHTNESS  "brightness"
+#define DEFAULT_BRIGHTNESS  100
 
 /* Built-in station list (later: editable, stored on the SD card) */
 static const ui_station_t s_stations[] = {
@@ -95,6 +99,31 @@ static size_t library_scan(void)
     return count;
 }
 
+/* ---------- settings ---------- */
+
+/* NVS is initialized by net_init() */
+static uint8_t brightness_load(void)
+{
+    uint8_t value = DEFAULT_BRIGHTNESS;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, NVS_KEY_BRIGHTNESS, &value);
+        nvs_close(h);
+    }
+    return value >= 5 && value <= 100 ? value : DEFAULT_BRIGHTNESS;
+}
+
+static void set_brightness(uint8_t percent, bool persist)
+{
+    board_set_backlight(percent);
+    nvs_handle_t h;
+    if (persist && nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, NVS_KEY_BRIGHTNESS, percent);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
 /* ---------- startup ---------- */
 
 void app_main(void)
@@ -108,14 +137,15 @@ void app_main(void)
 
     const size_t track_count = library_scan();
     const esp_err_t net_err = net_init();
+    const ui_hooks_t hooks = { .brightness = brightness_load(), .set_brightness = set_brightness };
 
     if (lvgl_port_lock(0)) {
-        ui_init(disp, s_stations, sizeof(s_stations) / sizeof(s_stations[0]), s_tracks, track_count);
+        ui_init(disp, s_stations, sizeof(s_stations) / sizeof(s_stations[0]), s_tracks, track_count, &hooks);
         lvgl_port_unlock();
     }
     /* Light up after the first frame has been rendered */
     vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_ERROR_CHECK(board_set_backlight(100));
+    ESP_ERROR_CHECK(board_set_backlight(hooks.brightness));
     ESP_LOGI(TAG, "started");
 
     if (net_err == ESP_OK) {

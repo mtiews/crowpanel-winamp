@@ -76,6 +76,11 @@ esp_err_t net_forget(const char *ssid);
 bool net_is_known(const char *ssid);
 
 /**
+ * @brief Firmware version of the Wi-Fi co-processor ("2.3.0"), empty if unknown.
+ */
+const char *net_coprocessor_version(void);
+
+/**
  * @brief Add a network to the known list without connecting (e.g. provisioning defaults).
  */
 esp_err_t net_add_known(const char *ssid, const char *password);

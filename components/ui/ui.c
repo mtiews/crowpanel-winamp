@@ -285,11 +285,14 @@ static void spectrum_update(bool active)
     lv_obj_invalidate(s_spectrum);
 }
 
-static void on_tab_changed(lv_event_t *e)
+static void on_settings(lv_event_t *e)
 {
-    if (lv_tabview_get_tab_active(lv_event_get_target(e)) == 2) {
-        ui_wifi_shown();
-    }
+    ui_settings_open(UI_SECTION_COUNT);     /* the section used last */
+}
+
+static void on_wifi_icon(lv_event_t *e)
+{
+    ui_settings_open(UI_SECTION_WIFI);
 }
 
 static void wifi_icon_update(void)
@@ -376,7 +379,7 @@ static void ui_tick(lv_timer_t *t)
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
     wifi_icon_update();
-    ui_wifi_tick();
+    ui_settings_tick();
 }
 
 /* ---------- build ---------- */
@@ -457,7 +460,7 @@ static void playlist_add(lv_obj_t *list, const char *text, intptr_t tag)
 }
 
 void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_count,
-             char *const *tracks, size_t track_count)
+             char *const *tracks, size_t track_count, const ui_hooks_t *hooks)
 {
     s_stations = stations;
     s_station_count = station_count;
@@ -486,6 +489,9 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 52, 0);
     s_wifi_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_OFF, 368, 14);
     lv_label_set_text(s_wifi_icon, LV_SYMBOL_WIFI);
+    lv_obj_set_clickable(s_wifi_icon, true);    /* shortcut to the Wi-Fi settings */
+    lv_obj_set_ext_click_area(s_wifi_icon, 16);
+    lv_obj_add_event_cb(s_wifi_icon, on_wifi_icon, LV_EVENT_CLICKED, NULL);
     s_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 58);
     s_title = lcd_label(lcd, s_font_title, COL_LCD_ON, 12, 82);
     lv_obj_set_width(s_title, 386);
@@ -517,7 +523,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
 
     lv_obj_t *vol = lv_slider_create(ctrl);
     lv_obj_set_pos(vol, 62, 98);
-    lv_obj_set_size(vol, 280, 14);
+    lv_obj_set_size(vol, 200, 14);
     lv_slider_set_range(vol, 0, 100);
     lv_slider_set_value(vol, player_get_volume(), LV_ANIM_OFF);
     lv_obj_set_style_bg_color(vol, COL_LCD, LV_PART_MAIN);
@@ -530,8 +536,11 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     s_vol_label = lv_label_create(ctrl);
     lv_obj_set_style_text_font(s_vol_label, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(s_vol_label, COL_TEXT, 0);
-    lv_obj_set_pos(s_vol_label, 360, 93);
+    lv_obj_set_pos(s_vol_label, 276, 93);
     lv_label_set_text_fmt(s_vol_label, "%d%%", player_get_volume());
+
+    lv_obj_t *settings = transport_button(ctrl, LV_SYMBOL_SETTINGS, 344, 80, on_settings);
+    lv_obj_set_height(settings, 46);
 
     /* --- playlists: full height on the right --- */
     lv_obj_t *tv = lv_tabview_create(scr);
@@ -552,8 +561,6 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     s_radio_list = playlist_create(lv_tabview_add_tab(tv, "RADIO"));
     snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD " %u", (unsigned)track_count);
     s_sd_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
-    ui_wifi_create(lv_tabview_add_tab(tv, LV_SYMBOL_WIFI " WI-FI"), s_font_list, s_font_small);
-    lv_obj_add_event_cb(tv, on_tab_changed, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
         lv_obj_t *tab_btn = lv_obj_get_child(bar, i);
@@ -574,6 +581,9 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     if (s_mode == MODE_SD) {
         lv_tabview_set_active(tv, 1, LV_ANIM_OFF);
     }
+
+    const ui_fonts_t fonts = { .small = s_font_small, .list = s_font_list, .title = s_font_title };
+    ui_settings_create(&fonts, hooks, track_count);
 
     lv_timer_create(ui_tick, UI_PERIOD_MS, NULL);
     ui_tick(NULL);

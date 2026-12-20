@@ -39,7 +39,9 @@ mid grays (0x383838 and up) appear light cyan. Use neutral grays <= ~0x18 with a
 - COM port busy ("Zugriff verweigert"): usually leftover VS Code `idf_monitor` processes.
   Ask Marcel before killing processes Claude did not start.
 - `esp_audio_codec` is pinned to ~2.5.0: 2.6+ requires P4 chip rev >= 3.0 and fails the build.
-- Wi-Fi credentials: `main/wifi_secrets.h` (git-ignored, template `wifi_secrets.h.example`). Never read,
+- Wi-Fi: known networks live in NVS (managed in the UI). The C6 also stores and auto-joins the last
+  network in its own flash; `net_init()` cancels that so only our list decides.
+- Wi-Fi credentials seed: `main/wifi_secrets.h` (git-ignored, template `wifi_secrets.h.example`). Never read,
   print or commit it. `main.c` includes it via `__has_include`, which ninja does not track: after
   creating or deleting the file, touch `main/main.c`.
 - After changing `sdkconfig.defaults`, delete `sdkconfig` so it gets regenerated.

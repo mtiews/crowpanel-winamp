@@ -107,6 +107,7 @@ void app_main(void)
     player_set_volume(START_VOLUME);
 
     const size_t track_count = library_scan();
+    const esp_err_t net_err = net_init();
 
     if (lvgl_port_lock(0)) {
         ui_init(disp, s_stations, sizeof(s_stations) / sizeof(s_stations[0]), s_tracks, track_count);
@@ -117,11 +118,12 @@ void app_main(void)
     ESP_ERROR_CHECK(board_set_backlight(100));
     ESP_LOGI(TAG, "started");
 
-    if (net_init() == ESP_OK) {
+    if (net_err == ESP_OK) {
 #ifdef WIFI_SSID
-        net_connect(WIFI_SSID, WIFI_PASSWORD);
-#else
-        ESP_LOGW(TAG, "no main/wifi_secrets.h - copy wifi_secrets.h.example to set up Wi-Fi");
+        /* Development default from the git-ignored wifi_secrets.h; networks are managed in the UI */
+        if (!net_is_known(WIFI_SSID)) {
+            net_add_known(WIFI_SSID, WIFI_PASSWORD);
+        }
 #endif
     }
 }

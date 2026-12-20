@@ -1,24 +1,10 @@
 #include "ui.h"
+#include "ui_priv.h"
+#include "net.h"
 
 #include <stdio.h>
 #include <string.h>
 #include "esp_lvgl_port.h"
-
-/* ---------- look ----------
- * The panel has a steep, uneven response: dark values look much brighter than their
- * numbers suggest and low red is weak, so mid grays (e.g. 0x383838) appear light cyan.
- * Keep neutral grays at or below ~0x18 and give them a little extra red.
- */
-#define COL_BG          lv_color_hex(0x060505)
-#define COL_PANEL       lv_color_hex(0x121010)
-#define COL_PANEL_HI    lv_color_hex(0x1c1817)
-#define COL_EDGE        lv_color_hex(0x2a2422)
-#define COL_LCD         lv_color_hex(0x040805)
-#define COL_LCD_ON      lv_color_hex(0x3cff6e)
-#define COL_LCD_DIM     lv_color_hex(0x1f7a3a)
-#define COL_LCD_OFF     lv_color_hex(0x0c1a10)
-#define COL_ACCENT      lv_color_hex(0xff9a2e)
-#define COL_TEXT        lv_color_hex(0xe0c8b8)   /* compensates the cyan tint */
 
 #define SPEC_BANDS      24
 #define SPEC_SEGMENTS   18
@@ -40,7 +26,7 @@ static volatile bool s_track_finished;
 static volatile bool s_track_error;
 
 static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spectrum;
-static lv_obj_t *s_vol_label;
+static lv_obj_t *s_vol_label, *s_wifi_icon;
 static lv_obj_t *s_radio_list, *s_sd_list;
 
 /* VT323 (SIL OFL 1.1, see fonts/VT323-OFL.txt), embedded and rendered by TinyTTF */
@@ -82,7 +68,7 @@ static lv_obj_t *panel_create(lv_obj_t *parent, int x, int y, int w, int h)
     lv_obj_set_style_bg_color(p, COL_PANEL, 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(p, COL_EDGE, 0);
-    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_border_width(p, 2, 0);
     lv_obj_set_style_radius(p, 4, 0);
     lv_obj_set_style_pad_all(p, 0, 0);
     lv_obj_set_scrollable(p, false);
@@ -299,6 +285,31 @@ static void spectrum_update(bool active)
     lv_obj_invalidate(s_spectrum);
 }
 
+static void on_tab_changed(lv_event_t *e)
+{
+    if (lv_tabview_get_tab_active(lv_event_get_target(e)) == 2) {
+        ui_wifi_shown();
+    }
+}
+
+static void wifi_icon_update(void)
+{
+    net_status_t ns;
+    net_get_status(&ns);
+    static int last = -1;
+    if ((int)ns.state == last && ns.state != NET_STATE_CONNECTING) {
+        return;
+    }
+    last = ns.state;
+    lv_color_t c = COL_LCD_OFF;
+    if (ns.state == NET_STATE_CONNECTED) {
+        c = COL_LCD_ON;
+    } else if (ns.state == NET_STATE_CONNECTING) {
+        c = (lv_tick_get() / 500) % 2 ? COL_LCD_DIM : COL_LCD_OFF;     /* blink */
+    }
+    lv_obj_set_style_text_color(s_wifi_icon, c, 0);
+}
+
 /* ---------- periodic refresh ---------- */
 
 static void ui_tick(lv_timer_t *t)
@@ -364,6 +375,8 @@ static void ui_tick(lv_timer_t *t)
     }
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
+    wifi_icon_update();
+    ui_wifi_tick();
 }
 
 /* ---------- build ---------- */
@@ -471,6 +484,8 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_t *lcd = lcd_create(main_win, 7, 7, 414, 150);
     s_state_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_ON, 12, 14);
     s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 52, 0);
+    s_wifi_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_OFF, 368, 14);
+    lv_label_set_text(s_wifi_icon, LV_SYMBOL_WIFI);
     s_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 58);
     s_title = lcd_label(lcd, s_font_title, COL_LCD_ON, 12, 82);
     lv_obj_set_width(s_title, 386);
@@ -525,7 +540,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_tabview_set_tab_bar_size(tv, 44);
     lv_obj_set_style_bg_color(tv, COL_PANEL, 0);
     lv_obj_set_style_border_color(tv, COL_EDGE, 0);
-    lv_obj_set_style_border_width(tv, 1, 0);
+    lv_obj_set_style_border_width(tv, 2, 0);
     lv_obj_set_style_radius(tv, 4, 0);
 
     lv_obj_t *bar = lv_tabview_get_tab_bar(tv);
@@ -534,10 +549,11 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_set_style_text_color(bar, COL_TEXT, 0);
 
     char tab_name[32];
-    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_WIFI " RADIO");
-    s_radio_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
-    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD " SD (%u)", (unsigned)track_count);
+    s_radio_list = playlist_create(lv_tabview_add_tab(tv, "RADIO"));
+    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD " %u", (unsigned)track_count);
     s_sd_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
+    ui_wifi_create(lv_tabview_add_tab(tv, LV_SYMBOL_WIFI " WI-FI"), s_font_list, s_font_small);
+    lv_obj_add_event_cb(tv, on_tab_changed, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
         lv_obj_t *tab_btn = lv_obj_get_child(bar, i);

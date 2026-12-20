@@ -44,7 +44,7 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   and logs "major version mismatch - OTA coprocessor from host"
 - Station connect works (credentials in git-ignored `main/wifi_secrets.h`, auto-reconnect)
 - Open: update the C6 firmware to 3.x via host OTA (optional, current setup works)
-- Later: enter credentials on the touchscreen and store them in NVS (step 7)
+- Credentials are managed on the touchscreen (step 7)
 
 ### 6. Internet radio
 
@@ -69,8 +69,10 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
 - Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
 - Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
-- Open: Wi-Fi setup on the touchscreen
-  (credentials in NVS), polish after first feedback
+- Wi-Fi tab: status, scan list, connect dialog with on-screen keyboard, forget. Up to 8 known
+  networks in NVS (`net` namespace); at start and after a drop the strongest known one is joined.
+  `wifi_secrets.h` only seeds the list. Note: passwords are stored unencrypted in NVS
+- Open: polish after feedback
 - No original Winamp skins, logos, name or other third-party artwork
 
 ### 8. External speaker

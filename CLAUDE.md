@@ -26,7 +26,9 @@ Source of truth: Elecrow's ESP-IDF examples
 | USB 2.0 | Elecrow only shows device mode (HID). Whether the port supplies 5 V VBUS in host mode is unverified - check the schematic in the Elecrow repo (`Eagle_SCH&PCB`) |
 | Serial | CH340K; the COM port changes on reconnect (was COM9, now COM12) - check before flashing |
 
-Colors: RGB565 without byte swap is correct (verified).
+Colors: RGB565 without byte swap is correct, data pin order verified with a per-bit test pattern.
+The panel's response is steep and uneven: low values look far too bright and low red is weak, so
+mid grays (0x383838 and up) appear light cyan. Use neutral grays <= ~0x18 with a little extra red.
 
 ## Build, flash, monitor
 

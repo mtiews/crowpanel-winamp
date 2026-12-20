@@ -4,17 +4,21 @@
 #include <string.h>
 #include "esp_lvgl_port.h"
 
-/* ---------- look ---------- */
-#define COL_BG          lv_color_hex(0x16181e)
-#define COL_PANEL       lv_color_hex(0x2c2f38)
-#define COL_PANEL_HI    lv_color_hex(0x3c404b)
-#define COL_EDGE        lv_color_hex(0x5a5f6c)
+/* ---------- look ----------
+ * The panel has a steep, uneven response: dark values look much brighter than their
+ * numbers suggest and low red is weak, so mid grays (e.g. 0x383838) appear light cyan.
+ * Keep neutral grays at or below ~0x18 and give them a little extra red.
+ */
+#define COL_BG          lv_color_hex(0x060505)
+#define COL_PANEL       lv_color_hex(0x121010)
+#define COL_PANEL_HI    lv_color_hex(0x1c1817)
+#define COL_EDGE        lv_color_hex(0x2a2422)
 #define COL_LCD         lv_color_hex(0x040805)
 #define COL_LCD_ON      lv_color_hex(0x3cff6e)
 #define COL_LCD_DIM     lv_color_hex(0x1f7a3a)
 #define COL_LCD_OFF     lv_color_hex(0x0c1a10)
 #define COL_ACCENT      lv_color_hex(0xff9a2e)
-#define COL_TEXT        lv_color_hex(0xd8dce6)
+#define COL_TEXT        lv_color_hex(0xe0c8b8)   /* compensates the cyan tint */
 
 #define SPEC_BANDS      24
 #define SPEC_SEGMENTS   18
@@ -60,7 +64,7 @@ static const lv_font_t *ttf_font(int32_t size, const lv_font_t *fallback)
 static void fonts_init(void)
 {
     s_font_small = ttf_font(26, &lv_font_montserrat_20);
-    s_font_list = ttf_font(30, &lv_font_montserrat_20);
+    s_font_list = ttf_font(28, &lv_font_montserrat_20);
     s_font_title = ttf_font(34, &lv_font_montserrat_28);
 }
 
@@ -396,7 +400,7 @@ static void list_styles_init(void)
     lv_style_set_text_color(&s_row_style, COL_LCD_DIM);
     lv_style_set_text_font(&s_row_style, s_font_list);
     lv_style_set_pad_hor(&s_row_style, 10);
-    lv_style_set_pad_ver(&s_row_style, 16);
+    lv_style_set_pad_ver(&s_row_style, 5);
     lv_style_set_border_width(&s_row_style, 1);
     lv_style_set_border_side(&s_row_style, LV_BORDER_SIDE_BOTTOM);
     lv_style_set_border_color(&s_row_style, COL_LCD_OFF);

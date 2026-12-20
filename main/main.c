@@ -42,6 +42,8 @@ static void splash_create(lv_display_t *disp)
 
 /* ---------- SD card test: play every audio file in the card's root folder ---------- */
 #define MAX_TRACKS          64
+#define RADIO_TEST_URL      "http://stream.sunshine-live.de/live/mp3-192"
+#define RADIO_TEST_MS       60000   /* radio test stops after this time */
 #define SD_AUTOPLAY         0       /* 1 = play all tracks on boot (SD test) */
 #define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 
@@ -162,7 +164,12 @@ void app_main(void)
     if (net_init() == ESP_OK) {
 #ifdef WIFI_SSID
         net_connect(WIFI_SSID, WIFI_PASSWORD);
-        if (net_wait_connected(15000) != ESP_OK) {
+        if (net_wait_connected(15000) == ESP_OK) {
+            player_play(RADIO_TEST_URL);
+            vTaskDelay(pdMS_TO_TICKS(RADIO_TEST_MS));
+            player_stop();
+            ESP_LOGI(TAG, "radio test stopped");
+        } else {
             ESP_LOGW(TAG, "no Wi-Fi connection yet, keeps retrying in the background");
         }
 #else

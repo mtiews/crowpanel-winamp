@@ -5,6 +5,7 @@
 #include <strings.h>
 
 #include "board_audio.h"
+#include "source.h"
 #include "esp_audio_dec_default.h"
 #include "esp_audio_simple_dec.h"
 #include "esp_audio_simple_dec_default.h"
@@ -41,28 +42,6 @@ static void emit(player_event_t ev)
     }
 }
 
-static esp_audio_simple_dec_type_t type_from_path(const char *path)
-{
-    const char *ext = strrchr(path, '.');
-    if (!ext) {
-        return ESP_AUDIO_SIMPLE_DEC_TYPE_NONE;
-    }
-    static const struct { const char *ext; esp_audio_simple_dec_type_t type; } map[] = {
-        { ".mp3", ESP_AUDIO_SIMPLE_DEC_TYPE_MP3 },
-        { ".wav", ESP_AUDIO_SIMPLE_DEC_TYPE_WAV },
-        { ".aac", ESP_AUDIO_SIMPLE_DEC_TYPE_AAC },
-        { ".m4a", ESP_AUDIO_SIMPLE_DEC_TYPE_M4A },
-        { ".flac", ESP_AUDIO_SIMPLE_DEC_TYPE_FLAC },
-        { ".ogg", ESP_AUDIO_SIMPLE_DEC_TYPE_OGG },
-    };
-    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
-        if (strcasecmp(ext, map[i].ext) == 0) {
-            return map[i].type;
-        }
-    }
-    return ESP_AUDIO_SIMPLE_DEC_TYPE_NONE;
-}
-
 /* Output of the decoder converted to 16-bit stereo with volume applied */
 static int16_t *s_stereo;
 static size_t s_stereo_frames;
@@ -90,19 +69,19 @@ static esp_err_t output_pcm(const uint8_t *pcm, uint32_t bytes, uint8_t channels
     return board_audio_write(s_stereo, frames, NULL, portMAX_DELAY);
 }
 
+static bool is_url(const char *path)
+{
+    return strncasecmp(path, "http://", 7) == 0 || strncasecmp(path, "https://", 8) == 0;
+}
+
 /* Returns the event that ended playback; a pending command stays in the queue */
 static player_event_t play_file(const char *path)
 {
-    const esp_audio_simple_dec_type_t type = type_from_path(path);
-    if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_NONE) {
-        ESP_LOGE(TAG, "unsupported file type: %s", path);
+    source_t *src = is_url(path) ? source_http_open(path) : source_file_open(path);
+    if (!src) {
         return PLAYER_EVENT_ERROR;
     }
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        ESP_LOGE(TAG, "cannot open %s", path);
-        return PLAYER_EVENT_ERROR;
-    }
+    const esp_audio_simple_dec_type_t type = src->type;
 
     player_event_t result = PLAYER_EVENT_ERROR;
     esp_audio_simple_dec_handle_t dec = NULL;
@@ -130,9 +109,15 @@ static player_event_t play_file(const char *path)
             result = PLAYER_EVENT_STOPPED;
             goto done;
         }
-        esp_audio_simple_dec_raw_t raw = { .buffer = in_buf };
-        raw.len = fread(in_buf, 1, READ_CHUNK, f);
-        eof = raw.len < READ_CHUNK;
+        const int n = src->read(src, in_buf, READ_CHUNK);
+        if (n == SOURCE_AGAIN) {
+            continue;
+        }
+        if (n == SOURCE_ERROR) {
+            goto done;
+        }
+        esp_audio_simple_dec_raw_t raw = { .buffer = in_buf, .len = n > 0 ? (uint32_t)n : 0 };
+        eof = (n == SOURCE_EOF);
         raw.eos = eof;
 
         while (raw.len > 0 || raw.eos) {
@@ -185,7 +170,7 @@ done:
     }
     free(in_buf);
     free(out_buf);
-    fclose(f);
+    src->close(src);
     return result;
 }
 

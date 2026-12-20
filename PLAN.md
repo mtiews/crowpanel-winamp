@@ -11,7 +11,7 @@ Project overview: [README.md](README.md)
 | 3 | Audio output on the directly connected speakers | done |
 | 4 | Audio pipeline from SD card: WAV -> MP3 | done |
 | 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | done |
-| 6 | Internet radio (MP3/AAC streams) | next |
+| 6 | Internet radio (MP3/AAC streams) | in progress: MP3 stream plays |
 | 7 | Player UI in retro style | open |
 | 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
 | 9 | Spotify via cspot | open, verify it still works first |
@@ -48,8 +48,11 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 
 ### 6. Internet radio
 
-- HTTP stream -> MP3/AAC decoder -> I2S
-- Buffering in PSRAM to survive Wi-Fi hiccups
+- `player_play()` accepts http(s) URLs: fetch task -> 256 KB PSRAM stream buffer -> decoder,
+  64 KB prebuffer, redirects followed, format from Content-Type
+- Verified: sunshine live MP3 192 kbit/s, no dropouts over 60 s
+- Open: reconnect when the stream drops, ICY metadata (station name, current title),
+  station list, AAC stream test
 
 ### 7. Player UI
 

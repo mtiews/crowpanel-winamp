@@ -1,5 +1,6 @@
 /*
- * Audio player: decodes a file (MP3, WAV, AAC, M4A, FLAC, OGG) and sends it to the board audio output.
+ * Audio player: decodes a file or HTTP(S) stream (MP3, WAV, AAC, M4A, FLAC, OGG) and sends it to the
+ * board audio output.
  * Runs in its own task; all functions are safe to call from any task.
  */
 #pragma once
@@ -27,7 +28,8 @@ typedef void (*player_event_cb_t)(player_event_t event, void *user_ctx);
 esp_err_t player_init(player_event_cb_t cb, void *user_ctx);
 
 /**
- * @brief Play a file; stops the current track first. The format is taken from the file extension.
+ * @brief Play a file path or an http(s):// URL; stops the current track first.
+ *        Files: format from the extension. Streams: format from the Content-Type header.
  */
 esp_err_t player_play(const char *path);
 

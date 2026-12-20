@@ -6,6 +6,7 @@
 
 #include "board_audio.h"
 #include "source.h"
+#include "spectrum.h"
 #include "esp_audio_dec_default.h"
 #include "esp_audio_simple_dec.h"
 #include "esp_audio_simple_dec_default.h"
@@ -40,6 +41,22 @@ static portMUX_TYPE s_meta_lock = portMUX_INITIALIZER_UNLOCKED;
 static char s_station[META_TEXT_MAX];
 static char s_title[META_TEXT_MAX];
 
+/* Status shared with the UI (guarded by s_meta_lock) */
+static player_state_t s_state = PLAYER_STATE_IDLE;
+static uint32_t s_sample_rate;
+static uint8_t s_channels;
+static const char *s_codec = "";
+static uint64_t s_frames_played;
+static char s_uri[PLAYER_PATH_MAX];
+static volatile bool s_paused;
+
+static void set_state(player_state_t st)
+{
+    taskENTER_CRITICAL(&s_meta_lock);
+    s_state = st;
+    taskEXIT_CRITICAL(&s_meta_lock);
+}
+
 static void emit(player_event_t ev)
 {
     if (s_cb) {
@@ -71,7 +88,12 @@ static esp_err_t output_pcm(const uint8_t *pcm, uint32_t bytes, uint8_t channels
         s_stereo[2 * i] = l > INT16_MAX ? INT16_MAX : (l < INT16_MIN ? INT16_MIN : l);
         s_stereo[2 * i + 1] = r > INT16_MAX ? INT16_MAX : (r < INT16_MIN ? INT16_MIN : r);
     }
-    return board_audio_write(s_stereo, frames, NULL, portMAX_DELAY);
+    spectrum_feed(in, frames, channels);
+    esp_err_t err = board_audio_write(s_stereo, frames, NULL, portMAX_DELAY);
+    taskENTER_CRITICAL(&s_meta_lock);
+    s_frames_played += frames;
+    taskEXIT_CRITICAL(&s_meta_lock);
+    return err;
 }
 
 static void set_meta(const char *station, const char *title)
@@ -97,6 +119,16 @@ static bool is_url(const char *path)
 static player_event_t play_file(const char *path)
 {
     set_meta("", "");
+    taskENTER_CRITICAL(&s_meta_lock);
+    s_state = PLAYER_STATE_CONNECTING;
+    s_sample_rate = 0;
+    s_channels = 0;
+    s_codec = "";
+    s_frames_played = 0;
+    strlcpy(s_uri, path, sizeof(s_uri));
+    taskEXIT_CRITICAL(&s_meta_lock);
+    s_paused = false;
+    spectrum_reset();
     source_t *src = is_url(path) ? source_http_open(path, on_source_meta, NULL) : source_file_open(path);
     if (!src) {
         return PLAYER_EVENT_ERROR;
@@ -134,6 +166,10 @@ static player_event_t play_file(const char *path)
         if (uxQueueMessagesWaiting(s_cmd_q) > 0) {
             result = PLAYER_EVENT_STOPPED;
             goto done;
+        }
+        if (s_paused) {
+            vTaskDelay(pdMS_TO_TICKS(50));  /* I2S auto-clear outputs silence meanwhile */
+            continue;
         }
         const int n = src->read(src, in_buf, READ_CHUNK);
         if (n == SOURCE_AGAIN) {
@@ -174,6 +210,12 @@ static player_event_t play_file(const char *path)
                         goto done;
                     }
                     board_audio_set_sample_rate(info.sample_rate);
+                    taskENTER_CRITICAL(&s_meta_lock);
+                    s_state = PLAYER_STATE_PLAYING;
+                    s_sample_rate = info.sample_rate;
+                    s_channels = info.channel;
+                    s_codec = esp_audio_simple_dec_get_name(type);
+                    taskEXIT_CRITICAL(&s_meta_lock);
                     started = true;
                     emit(PLAYER_EVENT_STARTED);
                 }
@@ -210,6 +252,8 @@ static void player_task(void *arg)
         }
         ESP_LOGI(TAG, "play %s", cmd.path);
         player_event_t ev = play_file(cmd.path);
+        set_state(PLAYER_STATE_IDLE);
+        s_paused = false;
         if (uxQueueMessagesWaiting(s_cmd_q) == 0) {
             /* Let the DMA drain, then mute; skip when the next track follows immediately */
             vTaskDelay(pdMS_TO_TICKS(50));
@@ -270,4 +314,29 @@ void player_get_meta(char *station, size_t station_size, char *title, size_t tit
         strlcpy(title, s_title, title_size);
     }
     taskEXIT_CRITICAL(&s_meta_lock);
+}
+
+void player_get_status(player_status_t *st)
+{
+    taskENTER_CRITICAL(&s_meta_lock);
+    st->state = (s_state == PLAYER_STATE_PLAYING && s_paused) ? PLAYER_STATE_PAUSED : s_state;
+    st->sample_rate = s_sample_rate;
+    st->channels = s_channels;
+    st->codec = s_codec ? s_codec : "";
+    st->position_ms = s_sample_rate ? (uint32_t)(s_frames_played * 1000 / s_sample_rate) : 0;
+    strlcpy(st->uri, s_uri, sizeof(st->uri));
+    taskEXIT_CRITICAL(&s_meta_lock);
+}
+
+void player_toggle_pause(void)
+{
+    if (s_state == PLAYER_STATE_PLAYING) {
+        s_paused = !s_paused;
+        ESP_LOGI(TAG, "%s", s_paused ? "paused" : "resumed");
+    }
+}
+
+void player_get_spectrum(float *bands, int band_count)
+{
+    spectrum_compute(bands, band_count, s_sample_rate ? s_sample_rate : 44100);
 }

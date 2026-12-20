@@ -45,8 +45,10 @@ Colors: RGB565 without byte swap is correct (verified).
 ## Code layout and conventions
 
 - `components/board` - hardware only (display, touch, backlight, audio out, SD card).
-- `components/net` - Wi-Fi via the C6; `components/player` - decoding and playback.
+- `components/net` - Wi-Fi via the C6; `components/player` - decoding, playback, spectrum.
   No UI code in here.
+- `components/ui` - LVGL player screen; uses only the public player API. Also provides LVGL's
+  allocator (`lv_mem_psram.c`, `CONFIG_LV_USE_CUSTOM_MALLOC`), hence `WHOLE_ARCHIVE`.
 - `main` - app startup. Player logic and UI get their own components as they grow
   (e.g. `components/player`, `components/ui`); keep audio logic independent of the UI so the
   look can be replaced.

@@ -11,8 +11,8 @@ Project overview: [README.md](README.md)
 | 3 | Audio output on the directly connected speakers | done |
 | 4 | Audio pipeline from SD card: WAV -> MP3 | done |
 | 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | done |
-| 6 | Internet radio (MP3/AAC streams) | in progress: MP3 stream plays |
-| 7 | Player UI in retro style | open |
+| 6 | Internet radio (MP3/AAC streams) | done (station list built in) |
+| 7 | Player UI in retro style | in progress: first version on device |
 | 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
 | 9 | Spotify via cspot | open, verify it still works first |
 
@@ -58,11 +58,17 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - HE-AAC (AAC+) enabled; verified with sunshine live `live/aac-64` (44.1 kHz stereo).
   More tested AAC streams: Radio BOB `streams.radiobob.de/bob-live/aac-64/mediaplayer`,
   Deutschlandfunk `st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac` (headers checked only)
-- Open: station list
+- Station list: built-in in `main.c` for now (editable list on SD card later)
 
 ### 7. Player UI
 
 - LVGL, UI in code, own retro design (LED display, spectrum analyzer, playlist)
+- First version (`components/ui`): LCD panel (state, time, codec/rate, scrolling title),
+  24-band LED spectrum analyzer (own 512-point FFT in `player/spectrum.c`), transport buttons
+  (prev/play/pause/stop/next), volume slider, tabs for radio stations and SD tracks.
+  SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
+- Open: font with umlauts (built-in fonts are ASCII only), Wi-Fi setup on the touchscreen
+  (credentials in NVS), polish after first feedback
 - No original Winamp skins, logos, name or other third-party artwork
 
 ### 8. External speaker

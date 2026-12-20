@@ -44,6 +44,35 @@ void player_set_volume(uint8_t percent);
 
 uint8_t player_get_volume(void);
 
+typedef enum {
+    PLAYER_STATE_IDLE,
+    PLAYER_STATE_CONNECTING,    /* opening the source / buffering before the first sample */
+    PLAYER_STATE_PLAYING,
+    PLAYER_STATE_PAUSED,
+} player_state_t;
+
+typedef struct {
+    player_state_t state;
+    uint32_t sample_rate;       /* 0 until known */
+    uint8_t channels;           /* of the source */
+    const char *codec;          /* "MP3", "AAC", ... or "" */
+    uint32_t position_ms;       /* played time of the current track/stream */
+    char uri[256];              /* current file path or URL */
+} player_status_t;
+
+void player_get_status(player_status_t *status);
+
+/**
+ * @brief Pause/resume the current track (no effect when idle).
+ */
+void player_toggle_pause(void);
+
+/**
+ * @brief Spectrum of the most recent output: band levels 0.0..1.0, logarithmic frequency bands
+ *        from ~60 Hz to ~16 kHz. Safe to call from the UI task (computes an FFT, ~1 ms).
+ */
+void player_get_spectrum(float *bands, int band_count);
+
 /**
  * @brief Current stream metadata (UTF-8, empty when unknown). Buffers may be NULL.
  */

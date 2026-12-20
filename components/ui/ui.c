@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_lvgl_port.h"
+#include "esp_timer.h"
 
 #define SPEC_BANDS      24
 #define SPEC_SEGMENTS   18
@@ -315,8 +316,16 @@ static void wifi_icon_update(void)
 
 /* ---------- periodic refresh ---------- */
 
+static volatile int64_t s_last_refresh_us;
+
+int64_t ui_last_refresh_us(void)
+{
+    return s_last_refresh_us;
+}
+
 static void ui_tick(lv_timer_t *t)
 {
+    s_last_refresh_us = esp_timer_get_time();
     if (s_track_finished) {
         s_track_finished = false;
         if (s_mode == MODE_SD) {

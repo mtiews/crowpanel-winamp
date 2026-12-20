@@ -137,6 +137,24 @@ static esp_err_t lcd_init(void)
     return ESP_OK;
 }
 
+/* Touch statistics for diagnostics */
+static volatile uint32_t s_touch_reads, s_touch_presses;
+
+static void touch_count(esp_lcd_touch_handle_t tp, uint16_t *x, uint16_t *y, uint16_t *strength,
+                        uint8_t *point_num, uint8_t max_point_num)
+{
+    s_touch_reads++;
+    if (*point_num > 0) {
+        s_touch_presses++;
+    }
+}
+
+void board_touch_stats(uint32_t *reads, uint32_t *presses)
+{
+    *reads = s_touch_reads;
+    *presses = s_touch_presses;
+}
+
 static esp_err_t touch_try_addr(uint32_t addr)
 {
     esp_lcd_panel_io_handle_t io = NULL;
@@ -152,6 +170,7 @@ static esp_err_t touch_try_addr(uint32_t addr)
         .rst_gpio_num = TOUCH_PIN_RST,
         .int_gpio_num = TOUCH_PIN_INT,
         .driver_data = &gt911_cfg,
+        .process_coordinates = touch_count,
     };
     esp_err_t err = esp_lcd_touch_new_i2c_gt911(io, &tp_cfg, &s_touch);
     if (err != ESP_OK) {

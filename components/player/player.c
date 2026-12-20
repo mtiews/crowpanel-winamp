@@ -1,10 +1,12 @@
 #include "player.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
 #include "board_audio.h"
+#include "usb_audio.h"
 #include "source.h"
 #include "spectrum.h"
 #include "esp_audio_dec_default.h"
@@ -21,8 +23,10 @@ static const char *TAG = "player";
 #define PLAYER_PATH_MAX     256
 #define READ_CHUNK          4096
 #define OUT_BUF_INITIAL     8192
-#define MAX_GAIN            2.0f    /* gain at volume 100 */
+#define MAX_GAIN_DB         6.0f    /* gain at volume 100 */
+#define VOLUME_RANGE_DB     40.0f   /* volume 0..100 spans this range (log scale) */
 #define DEFAULT_VOLUME      50
+#define USB_WRITE_TIMEOUT_MS 500
 
 typedef enum { CMD_PLAY, CMD_STOP } cmd_type_t;
 
@@ -34,7 +38,8 @@ typedef struct {
 static QueueHandle_t s_cmd_q;
 static player_event_cb_t s_cb;
 static void *s_cb_ctx;
-static volatile uint8_t s_volume = DEFAULT_VOLUME;
+static volatile uint8_t s_volume;
+static volatile int32_t s_gain_q16;     /* linear gain for s_volume, Q16 */
 
 #define META_TEXT_MAX 128
 static portMUX_TYPE s_meta_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -64,6 +69,53 @@ static void emit(player_event_t ev)
     }
 }
 
+/* ---------- output routing: USB speaker if connected, else the on-board speaker ---------- */
+
+static bool s_usb_out;
+static uint32_t s_out_rate;
+
+static void out_use_board(void)
+{
+    s_usb_out = false;
+    board_audio_set_sample_rate(s_out_rate);
+    board_audio_set_amp(true);
+}
+
+static void out_begin(uint32_t sample_rate)
+{
+    s_out_rate = sample_rate;
+    if (usb_audio_connected() && usb_audio_start(sample_rate) == ESP_OK) {
+        s_usb_out = true;
+        board_audio_set_amp(false);
+    } else {
+        out_use_board();
+    }
+    ESP_LOGI(TAG, "output: %s", s_usb_out ? "USB speaker" : "on-board speaker");
+}
+
+static esp_err_t out_write(const int16_t *frames, size_t count)
+{
+    if (!s_usb_out && usb_audio_connected() && usb_audio_start(s_out_rate) == ESP_OK) {
+        ESP_LOGI(TAG, "output: USB speaker plugged in");
+        s_usb_out = true;
+        board_audio_set_amp(false);
+    }
+    if (s_usb_out) {
+        if (usb_audio_write(frames, count, USB_WRITE_TIMEOUT_MS) == ESP_OK) {
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "output: USB speaker lost, using the on-board speaker");
+        out_use_board();
+    }
+    return board_audio_write(frames, count, NULL, portMAX_DELAY);
+}
+
+static void out_end(void)
+{
+    board_audio_set_amp(false);
+    usb_audio_stop();
+}
+
 /* Output of the decoder converted to 16-bit stereo with volume applied */
 static int16_t *s_stereo;
 static size_t s_stereo_frames;
@@ -79,17 +131,17 @@ static esp_err_t output_pcm(const uint8_t *pcm, uint32_t bytes, uint8_t channels
     }
 
     const int16_t *in = (const int16_t *)pcm;
-    const int32_t gain_q8 = (int32_t)(s_volume * MAX_GAIN * 256.0f / 100.0f);
+    const int64_t gain = s_gain_q16;
     for (size_t i = 0; i < frames; i++) {
         int32_t l = in[i * channels];
         int32_t r = channels > 1 ? in[i * channels + 1] : l;
-        l = (l * gain_q8) >> 8;
-        r = (r * gain_q8) >> 8;
+        l = (int32_t)((l * gain) >> 16);
+        r = (int32_t)((r * gain) >> 16);
         s_stereo[2 * i] = l > INT16_MAX ? INT16_MAX : (l < INT16_MIN ? INT16_MIN : l);
         s_stereo[2 * i + 1] = r > INT16_MAX ? INT16_MAX : (r < INT16_MIN ? INT16_MIN : r);
     }
     spectrum_feed(in, frames, channels);
-    esp_err_t err = board_audio_write(s_stereo, frames, NULL, portMAX_DELAY);
+    esp_err_t err = out_write(s_stereo, frames);
     taskENTER_CRITICAL(&s_meta_lock);
     s_frames_played += frames;
     taskEXIT_CRITICAL(&s_meta_lock);
@@ -160,7 +212,6 @@ static player_event_t play_file(const char *path)
     esp_audio_simple_dec_info_t info = { 0 };
     bool started = false;
     bool eof = false;
-    board_audio_set_amp(true);
 
     while (!eof) {
         if (uxQueueMessagesWaiting(s_cmd_q) > 0) {
@@ -209,7 +260,7 @@ static player_event_t play_file(const char *path)
                         ESP_LOGE(TAG, "only 16-bit mono/stereo is supported");
                         goto done;
                     }
-                    board_audio_set_sample_rate(info.sample_rate);
+                    out_begin(info.sample_rate);
                     taskENTER_CRITICAL(&s_meta_lock);
                     s_state = PLAYER_STATE_PLAYING;
                     s_sample_rate = info.sample_rate;
@@ -257,7 +308,7 @@ static void player_task(void *arg)
         if (uxQueueMessagesWaiting(s_cmd_q) == 0) {
             /* Let the DMA drain, then mute; skip when the next track follows immediately */
             vTaskDelay(pdMS_TO_TICKS(50));
-            board_audio_set_amp(false);
+            out_end();
         }
         emit(ev);
     }
@@ -272,6 +323,7 @@ esp_err_t player_init(player_event_cb_t cb, void *user_ctx)
                         "simple decoder registration failed");
     s_cb = cb;
     s_cb_ctx = user_ctx;
+    player_set_volume(DEFAULT_VOLUME);
     s_cmd_q = xQueueCreate(2, sizeof(cmd_t));
     ESP_RETURN_ON_FALSE(s_cmd_q, ESP_ERR_NO_MEM, TAG, "queue create failed");
     ESP_RETURN_ON_FALSE(xTaskCreate(player_task, "player", 8192, NULL, 6, NULL) == pdPASS,
@@ -297,6 +349,20 @@ esp_err_t player_stop(void)
 void player_set_volume(uint8_t percent)
 {
     s_volume = percent > 100 ? 100 : percent;
+    /* Loudness is perceived logarithmically: equal steps in dB give an even control */
+    const float db = MAX_GAIN_DB - VOLUME_RANGE_DB * (1.0f - s_volume / 100.0f);
+    s_gain_q16 = s_volume == 0 ? 0 : (int32_t)(powf(10.0f, db / 20.0f) * 65536.0f);
+}
+
+void player_get_output(char *out, size_t size)
+{
+    char name[48];
+    usb_audio_get_name(name, sizeof(name));
+    if (name[0]) {
+        snprintf(out, size, "%s (USB)", name);
+    } else {
+        strlcpy(out, "On-board speaker", size);
+    }
 }
 
 uint8_t player_get_volume(void)

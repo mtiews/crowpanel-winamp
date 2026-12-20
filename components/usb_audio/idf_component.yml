@@ -1,0 +1,4 @@
+description: USB audio output - plays to a USB speaker / sound card (UAC host)
+dependencies:
+  idf: ">=6.0"
+  espressif/usb_host_uac: "^1.5.1"

@@ -35,6 +35,11 @@ esp_err_t board_init(lv_display_t **out_disp);
  */
 esp_err_t board_set_backlight(uint8_t percent);
 
+/**
+ * @brief Touch controller statistics (diagnostics): reads done, reads with a touch.
+ */
+void board_touch_stats(uint32_t *reads, uint32_t *presses);
+
 #ifdef __cplusplus
 }
 #endif

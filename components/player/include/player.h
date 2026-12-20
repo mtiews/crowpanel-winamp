@@ -38,11 +38,17 @@ esp_err_t player_play(const char *path);
 esp_err_t player_stop(void);
 
 /**
- * @brief Volume 0..100. The on-board amp is quiet, so 100 applies extra gain (with clipping protection).
+ * @brief Volume 0..100 on a logarithmic scale (0.4 dB per step, 1 = -34 dB, 100 = +6 dB, 0 = mute).
+ *        The on-board amp is quiet, so 100 applies extra gain (with clipping protection).
  */
 void player_set_volume(uint8_t percent);
 
 uint8_t player_get_volume(void);
+
+/**
+ * @brief Where the sound goes, for display: the USB speaker's name or "On-board speaker".
+ */
+void player_get_output(char *out, size_t size);
 
 typedef enum {
     PLAYER_STATE_IDLE,

@@ -11,9 +11,9 @@ Project overview: [README.md](README.md)
 | 3 | Audio output on the directly connected speakers | done |
 | 4 | Audio pipeline from SD card: WAV -> MP3 | done |
 | 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | done |
-| 6 | Internet radio (MP3/AAC streams) | done (station list built in) |
+| 6 | Internet radio (MP3/AAC streams) | done (station list in `radio.m3u` on the SD card) |
 | 7 | Player UI in retro style | in progress: first version on device |
-| 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
+| 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | USB audio works with the MYND; stability test running |
 | 9 | Spotify via cspot | open, verify it still works first |
 
 Update this table when a step changes state.
@@ -67,7 +67,8 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - HE-AAC (AAC+) enabled; verified with sunshine live `live/aac-64` (44.1 kHz stereo).
   More tested AAC streams: Radio BOB `streams.radiobob.de/bob-live/aac-64/mediaplayer`,
   Deutschlandfunk `st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac` (headers checked only)
-- Station list: built-in in `main.c` for now (editable list on SD card later)
+- Station list: `radio.m3u` in the SD card root (see README), created from the built-in
+  defaults when missing
 
 ### 7. Player UI
 
@@ -92,15 +93,20 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 One of the main goals: play through the Bluetooth speaker. The directly connected speakers are
 only the test output until then.
 
-**Option A: USB audio (test first)**
+**Option A: USB audio - works**
 
-- The Bluetooth speaker works as a USB sound card on a PC. The P4 supports USB host, Espressif
-  has the `usb_host_uac` component (USB Audio Class).
-- Precondition: the speaker shows up on a PC as a sound card **without its own driver**
-- Open: does the board supply 5 V VBUS in host mode? Check the schematic. The speaker has its own
-  battery, so it may not matter.
-- Test: power the board via its own supply, plug the speaker into the USB 2.0 port, check whether
-  it enumerates as UAC device
+- `components/usb_audio` with `espressif/usb_host_uac` 1.5 (UAC 1.0 only). Teufel MYND:
+  UAC 1.0, 48 kHz, 16 bit stereo; 44.1 kHz sources are resampled (linear)
+- The board's native USB-C port has no VBUS output (diodes into the board, schematic V1.0).
+  The MYND powers the link itself, so a plain USB-C cable works. Hubs: no split transactions
+  in the host driver, so Full-Speed speakers behind a High-Speed hub fail
+- Output routing in the player: USB speaker when connected, else I2S; hot-plug both ways.
+  Device volume is set to 100 %, loudness via the player gain; the MYND's own volume
+  (buttons/app) is a separate stage
+- Issue: the UI froze (taskLVGL waiting for the LCD VSYNC forever) shortly after USB
+  reconnects. USB host and its interrupt now run on core 1, away from the display on core 0;
+  under test. A UI stall watchdog in `main.c` logs task states, plus a diagnostics line every 10 s
+- Issue: the MYND link drops every few minutes (root port reset), possibly power related
 
 **Option B: Bluetooth via extra ESP32**
 

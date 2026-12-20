@@ -35,6 +35,11 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
              char *const *tracks, size_t track_count, const ui_hooks_t *hooks);
 
 /**
+ * @brief Time of the last UI refresh (esp_timer microseconds), to detect a stalled UI.
+ */
+int64_t ui_last_refresh_us(void);
+
+/**
  * @brief Player event callback; pass it to player_init(). Safe to call from the player task.
  */
 void ui_player_event(player_event_t event, void *user_ctx);

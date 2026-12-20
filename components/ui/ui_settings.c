@@ -112,7 +112,7 @@ static void display_create(lv_obj_t *page)
 
 /* ---------- about page ---------- */
 
-enum { ABOUT_NETWORK, ABOUT_MEMORY, ABOUT_UPTIME, ABOUT_DYNAMIC_COUNT };
+enum { ABOUT_AUDIO, ABOUT_NETWORK, ABOUT_MEMORY, ABOUT_UPTIME, ABOUT_DYNAMIC_COUNT };
 static lv_obj_t *s_about_dyn[ABOUT_DYNAMIC_COUNT];
 static uint32_t s_about_last;
 
@@ -146,6 +146,7 @@ static void about_create(lv_obj_t *page)
     snprintf(text, sizeof(text), "ESP32-C6, firmware %s",
              net_coprocessor_version()[0] ? net_coprocessor_version() : "unknown");
     about_row(page, row++, "WI-FI", text);
+    s_about_dyn[ABOUT_AUDIO] = about_row(page, row++, "AUDIO OUT", "");
     s_about_dyn[ABOUT_NETWORK] = about_row(page, row++, "NETWORK", "");
     snprintf(text, sizeof(text), "%u audio file(s)", (unsigned)s_track_count);
     about_row(page, row++, "SD CARD", text);
@@ -155,6 +156,10 @@ static void about_create(lv_obj_t *page)
 
 static void about_refresh(void)
 {
+    char out[64];
+    player_get_output(out, sizeof(out));
+    lv_label_set_text(s_about_dyn[ABOUT_AUDIO], out);
+
     net_status_t ns;
     net_get_status(&ns);
     if (ns.state == NET_STATE_CONNECTED) {

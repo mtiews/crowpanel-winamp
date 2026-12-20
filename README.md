@@ -16,9 +16,45 @@ Roadmap and status: [PLAN.md](PLAN.md)
 
 | Part | Role |
 |------|------|
-| ESP32-P4 | UI (LVGL), audio decoding (MP3, AAC), SD card, I2S output |
+| ESP32-P4 | UI (LVGL), audio decoding (MP3, AAC), SD card, audio output (I2S or USB) |
 | ESP32-C6 | Wi-Fi co-processor via `esp_hosted` (radio streams, Spotify) |
-| Speakers | Connected to the board's speaker output (I2S, no codec, simple amp) |
+| Speakers | USB speaker (USB Audio Class 1.0, e.g. Teufel MYND), else the speakers wired to the board's output |
+
+## Usage
+
+### Radio stations
+
+The station list is the file `radio.m3u` in the root of the SD card (extended M3U, UTF-8).
+If it is missing, the player creates it with the built-in default stations at start-up.
+Edit it on a computer; it is read at start-up.
+
+```
+#EXTM3U
+#EXTINF:-1,sunshine live
+http://stream.sunshine-live.de/live/mp3-192
+#EXTINF:-1,Deutschlandfunk
+http://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac
+```
+
+- One `#EXTINF:-1,<name>` line, then the stream URL (`http://` or `https://`)
+- A URL line without `#EXTINF` is accepted too; the URL is then shown as name
+- Lines starting with `#` are comments; up to 200 stations
+- Streams: MP3 and AAC/HE-AAC. Playlist links (`.m3u`/`.pls` URLs) are not resolved:
+  use the direct stream URL (open the playlist link in a text editor or VLC to find it)
+- No valid station in the file: the built-in defaults are used, the file is left unchanged
+
+### Music from the SD card
+
+Audio files (MP3, AAC, WAV) anywhere on the card, up to 4 folder levels deep, sorted by path.
+The SD tab shows the file names, the folder is shown as album.
+
+### USB speaker
+
+Connect a USB speaker or sound card to the board's native USB-C port (not the CH340 port).
+The board supplies no 5 V on that port: the device must power the connection itself (the MYND
+does) or use an OTG adapter with power input. Hubs only work for High-Speed devices.
+Sound switches to the USB speaker when it is plugged in and back to the board's speakers when
+it is removed. Settings > About shows the current output.
 
 ## Build
 
@@ -37,8 +73,12 @@ The board connects via its UART USB-C port (CH340K serial chip).
 
 | Path | Content |
 |------|---------|
-| `components/board` | Board support: RGB display, GT911 touch, backlight via STC8 co-processor, LVGL port |
-| `main` | Application entry |
+| `components/board` | Board support: RGB display, GT911 touch, backlight via STC8 co-processor, I2S audio, SD card |
+| `components/net` | Wi-Fi via the C6, known networks in NVS |
+| `components/player` | Sources (file, HTTP/ICY), decoding, output routing, spectrum |
+| `components/usb_audio` | USB host audio output (UAC 1.0) |
+| `components/ui` | LVGL player screen and settings screen |
+| `main` | Application entry, SD library scan, station list (`radio.m3u`) |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |
 
 ## Links

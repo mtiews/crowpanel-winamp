@@ -1,6 +1,7 @@
 #include "board.h"
 #include "board_audio.h"
 #include "board_sd.h"
+#include "net.h"
 #include "player.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -108,7 +109,7 @@ static void sd_play_task(void *arg)
     qsort(tracks, count, sizeof(tracks[0]), cmp_str);
     ESP_LOGI(TAG, "%u audio file(s) on SD card", (unsigned)count);
     for (size_t i = 0; i < count; i++) {
-        ESP_LOGI(TAG, "  %s", tracks[i]);
+        ESP_LOGD(TAG, "  %s", tracks[i]);
     }
     if (count == 0) {
         DIR *dir = opendir(BOARD_SD_MOUNT_POINT);
@@ -153,5 +154,9 @@ void app_main(void)
     ESP_ERROR_CHECK(player_init(on_player_event, NULL));
     if (board_sd_mount() == ESP_OK) {
         xTaskCreate(sd_play_task, "sd_play", 4096, NULL, 5, NULL);
+    }
+
+    if (net_init() == ESP_OK) {
+        net_scan_log();
     }
 }

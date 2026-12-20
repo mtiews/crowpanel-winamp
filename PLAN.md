@@ -55,7 +55,10 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   ~7 s, the buffer bridged it without a gap. Underrun -> full rebuffer instead of stuttering
 - ICY metadata: station name (`icy-name`) and `StreamTitle`, Latin-1 converted to UTF-8,
   `player_get_meta()` + `PLAYER_EVENT_META`. Note: sunshine live sends no song titles
-- Open: station list, AAC stream test
+- HE-AAC (AAC+) enabled; verified with sunshine live `live/aac-64` (44.1 kHz stereo).
+  More tested AAC streams: Radio BOB `streams.radiobob.de/bob-live/aac-64/mediaplayer`,
+  Deutschlandfunk `st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac` (headers checked only)
+- Open: station list
 
 ### 7. Player UI
 

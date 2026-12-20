@@ -114,6 +114,12 @@ static player_event_t play_file(const char *path)
     }
 
     esp_audio_simple_dec_cfg_t cfg = { .dec_type = type };
+    /* Radio streams often use HE-AAC (AAC+ / SBR); without it they play at half bandwidth */
+    esp_aac_dec_cfg_t aac_cfg = { .aac_plus_enable = true };
+    if (type == ESP_AUDIO_SIMPLE_DEC_TYPE_AAC) {
+        cfg.dec_cfg = &aac_cfg;
+        cfg.cfg_size = sizeof(aac_cfg);
+    }
     if (esp_audio_simple_dec_open(&cfg, &dec) != ESP_AUDIO_ERR_OK) {
         ESP_LOGE(TAG, "cannot open %s decoder", esp_audio_simple_dec_get_name(type));
         goto done;

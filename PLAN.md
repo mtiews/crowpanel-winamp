@@ -67,7 +67,9 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   24-band LED spectrum analyzer (own 512-point FFT in `player/spectrum.c`), transport buttons
   (prev/play/pause/stop/next), volume slider, tabs for radio stations and SD tracks.
   SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
-- Open: font with umlauts (built-in fonts are ASCII only), Wi-Fi setup on the touchscreen
+- Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
+- Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
+- Open: Wi-Fi setup on the touchscreen
   (credentials in NVS), polish after first feedback
 - No original Winamp skins, logos, name or other third-party artwork
 

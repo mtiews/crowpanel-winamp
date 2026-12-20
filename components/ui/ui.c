@@ -39,6 +39,31 @@ static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spect
 static lv_obj_t *s_vol_label;
 static lv_obj_t *s_radio_list, *s_sd_list;
 
+/* VT323 (SIL OFL 1.1, see fonts/VT323-OFL.txt), embedded and rendered by TinyTTF */
+extern const uint8_t vt323_ttf_start[] asm("_binary_VT323_Regular_ttf_start");
+extern const uint8_t vt323_ttf_end[] asm("_binary_VT323_Regular_ttf_end");
+
+static const lv_font_t *s_font_small;   /* info, subtitle */
+static const lv_font_t *s_font_list;    /* playlist rows */
+static const lv_font_t *s_font_title;   /* scrolling title */
+
+static const lv_font_t *ttf_font(int32_t size, const lv_font_t *fallback)
+{
+    lv_font_t *f = lv_tiny_ttf_create_data(vt323_ttf_start, vt323_ttf_end - vt323_ttf_start, size);
+    if (!f) {
+        return fallback;
+    }
+    f->fallback = fallback;     /* glyphs VT323 lacks */
+    return f;
+}
+
+static void fonts_init(void)
+{
+    s_font_small = ttf_font(26, &lv_font_montserrat_20);
+    s_font_list = ttf_font(30, &lv_font_montserrat_20);
+    s_font_title = ttf_font(34, &lv_font_montserrat_28);
+}
+
 static float s_bars[SPEC_BANDS];
 static float s_peaks[SPEC_BANDS];
 static int s_peak_hold[SPEC_BANDS];
@@ -369,7 +394,7 @@ static void list_styles_init(void)
     lv_style_set_bg_opa(&s_row_style, LV_OPA_COVER);
     lv_style_set_bg_color(&s_row_style, COL_LCD);
     lv_style_set_text_color(&s_row_style, COL_LCD_DIM);
-    lv_style_set_text_font(&s_row_style, &lv_font_unscii_16);
+    lv_style_set_text_font(&s_row_style, s_font_list);
     lv_style_set_pad_hor(&s_row_style, 10);
     lv_style_set_pad_ver(&s_row_style, 16);
     lv_style_set_border_width(&s_row_style, 1);
@@ -425,6 +450,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
         s_mode = MODE_SD;
     }
 
+    fonts_init();
     list_styles_init();
     lv_display_set_theme(disp, lv_theme_default_init(disp, COL_ACCENT, COL_LCD_ON, true, &lv_font_montserrat_20));
 
@@ -441,11 +467,11 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_t *lcd = lcd_create(main_win, 7, 7, 414, 150);
     s_state_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_ON, 12, 14);
     s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 52, 0);
-    s_info = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 12, 62);
-    s_title = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_ON, 12, 92);
+    s_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 58);
+    s_title = lcd_label(lcd, s_font_title, COL_LCD_ON, 12, 82);
     lv_obj_set_width(s_title, 386);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
-    s_subtitle = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 12, 120);
+    s_subtitle = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 116);
     lv_obj_set_width(s_subtitle, 386);
     lv_label_set_long_mode(s_subtitle, LV_LABEL_LONG_MODE_DOTS);
 

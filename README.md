@@ -45,3 +45,8 @@ The board connects via its UART USB-C port (CH340K serial chip).
 
 - [Elecrow GitHub: CrowPanel Advanced 5" ESP32-P4](https://github.com/Elecrow-RD/-CrowPanel-Advanced-5inch-ESP32-P4-HMI-AI-Display-800x480-IPS-Touch-Screen)
   (ESP-IDF examples under `example/V1.0/idf-code`, schematics under `Eagle_SCH&PCB`)
+
+## Third-party assets
+
+- Font **VT323** by The VT323 Project Authors, SIL Open Font License 1.1
+  (`components/ui/fonts/VT323-OFL.txt`). Embedded as TTF and rendered at runtime by LVGL's TinyTTF.

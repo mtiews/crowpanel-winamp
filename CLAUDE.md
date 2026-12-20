@@ -2,21 +2,8 @@
 
 Retro-style touch music player (inspired by classic desktop MP3 players) for the
 Elecrow CrowPanel Advanced 5" ESP32-P4. Built with ESP-IDF 6.1 and LVGL 9, UI written in code.
-Background, goals and the original plan: [PROJECT_DESCRIPTION.md](PROJECT_DESCRIPTION.md) (German).
-
-## Status
-
-| # | Step | State |
-|---|------|-------|
-| 1 | ESP-IDF set up, hello_world flashed | done |
-| 2 | Display, touch, backlight working (`components/board`) | done |
-| 3 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | next, highest risk |
-| 4 | Audio pipeline: WAV from SD -> MP3 from SD -> internet radio | open |
-| 5 | Player UI in retro style | open |
-| 6 | Speaker output: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open |
-| 7 | Spotify via cspot | open, verify it still works first |
-
-Update this table when a step changes state.
+Project overview: [README.md](README.md). Roadmap and status table: [PLAN.md](PLAN.md) -
+update the table there when a step changes state.
 
 ## Hardware (V1.0 board, verified on device)
 
@@ -33,7 +20,7 @@ Source of truth: Elecrow's ESP-IDF examples
 | I2C bus | port 0, SDA 45, SCL 46, 400 kHz, shared by touch and STC8 |
 | Touch | GT911, INT 42, RST 36, address 0x5D (fallback 0x14) |
 | STC8H1K co-processor | I2C 0x2F. Reg 0x20 = backlight PWM 0..100. Also battery info (0x00), GPIO in (0x10) / out (0x18): out 0 = touch RST, 1 = camera RST, 2 = audio amp enable, 3 = LCD backlight power |
-| Audio out | I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23. Simple amp; Elecrow example plays WAV only |
+| Audio out | I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23. Simple amp; Elecrow example plays WAV only. Speakers are wired directly to the board |
 | SD card | see Elecrow Lesson08/Lesson12 `bsp_sd` |
 | Wi-Fi/BLE | ESP32-C6 co-processor via `esp_hosted`. Elecrow uses esp_hosted ~2.7 on IDF 5.5; IDF 6.1 likely needs a newer esp_hosted and a matching C6 firmware update (Elecrow ships a P4-hosted OTA tool for the C6) |
 | USB 2.0 | Elecrow only shows device mode (HID). Whether the port supplies 5 V VBUS in host mode is unverified - check the schematic in the Elecrow repo (`Eagle_SCH&PCB`) |

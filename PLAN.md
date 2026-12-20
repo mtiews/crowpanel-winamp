@@ -1,0 +1,80 @@
+# Plan
+
+Project overview: [README.md](README.md)
+
+## Status
+
+| # | Step | State |
+|---|------|-------|
+| 1 | ESP-IDF set up, hello_world flashed | done |
+| 2 | Display, touch, backlight working (`components/board`) | done |
+| 3 | Audio output on the directly connected speakers | next |
+| 4 | Audio pipeline from SD card: WAV -> MP3 | open |
+| 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | open, highest risk |
+| 6 | Internet radio (MP3/AAC streams) | open |
+| 7 | Player UI in retro style | open |
+| 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
+| 9 | Spotify via cspot | open, verify it still works first |
+
+Update this table when a step changes state.
+
+## Steps
+
+### 3. Audio output on the built-in speaker output
+
+Speakers are wired directly to the board, so audio can be tested without any external device.
+
+- I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23
+- Enable the amp via STC8 GPIO out 2 before playing
+- First test: generated sine tone, then a short WAV embedded in flash
+- Reference: Elecrow WAV example in `example/V1.0/idf-code`
+
+### 4. Audio pipeline from SD card
+
+- Mount the SD card (see Elecrow Lesson08/Lesson12 `bsp_sd`)
+- Play WAV, then MP3 (decoder e.g. `esp_audio_codec` from the component registry)
+- Keep the player logic in its own component (`components/player`), independent of the UI
+
+### 5. Wi-Fi via ESP32-C6
+
+- `esp_hosted` + `esp_wifi_remote`
+- Risk: Elecrow uses esp_hosted ~2.7 on IDF 5.5. IDF 6.1 likely needs a newer esp_hosted and a
+  matching C6 firmware update (Elecrow ships a P4-hosted OTA tool for the C6)
+
+### 6. Internet radio
+
+- HTTP stream -> MP3/AAC decoder -> I2S
+- Buffering in PSRAM to survive Wi-Fi hiccups
+
+### 7. Player UI
+
+- LVGL, UI in code, own retro design (LED display, spectrum analyzer, playlist)
+- No original Winamp skins, logos, name or other third-party artwork
+
+### 8. External speaker
+
+One of the main goals: play through the Bluetooth speaker. The directly connected speakers are
+only the test output until then.
+
+**Option A: USB audio (test first)**
+
+- The Bluetooth speaker works as a USB sound card on a PC. The P4 supports USB host, Espressif
+  has the `usb_host_uac` component (USB Audio Class).
+- Precondition: the speaker shows up on a PC as a sound card **without its own driver**
+- Open: does the board supply 5 V VBUS in host mode? Check the schematic. The speaker has its own
+  battery, so it may not matter.
+- Test: power the board via its own supply, plug the speaker into the USB 2.0 port, check whether
+  it enumerates as UAC device
+
+**Option B: Bluetooth via extra ESP32**
+
+Classic Bluetooth (A2DP) needs an original ESP32. The board's radio module slot does not help
+(Elecrow only offers ESP32-H2, nRF24, LoRa, Wi-Fi HaLow).
+
+- [ ] ESP32 DevKitC or board with **ESP32-WROOM-32** (no S3, C3 or C6)
+- [ ] Dupont wires (female-female) for I2S to the GPIO header
+
+### 9. Spotify via cspot
+
+- Spotify Connect, needs Premium
+- Check first whether cspot still works with the current Spotify API

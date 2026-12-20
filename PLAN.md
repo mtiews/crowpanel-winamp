@@ -47,7 +47,12 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   reason 8 (ASSOC_LEAVE), the second attempt works, so a user-picked network is tried up to
   3 times. The STA config is set twice per connect (first one after a change was not applied
   reliably)
-- Open: update the C6 firmware to 3.x via host OTA; may remove the workarounds above
+- Open (deferred): C6 firmware update via host OTA (`esp_hosted_slave_ota_*`, image read from
+  the SD card). The C6 (ESP32-C6-MINI-1-N4, 4 MB) has no known UART/boot access, so a failed
+  update cannot be recovered. Preferred image: Elecrow's official C6 firmware V2.12.3
+  (`example/CrowPanel_Advance_ESP32-P4 Display_Firmware_Upgrade_Guide/` in the Elecrow repo,
+  `network_adapter.bin`). An own esp_hosted 3.x build would avoid compatibility mode but is
+  untested on this board
 - Credentials are managed on the touchscreen (step 7)
 
 ### 6. Internet radio

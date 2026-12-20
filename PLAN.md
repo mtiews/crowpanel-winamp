@@ -43,7 +43,11 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - Scan works. The C6 runs esp_hosted firmware 2.3.0; the 3.x host runs it in compatibility mode
   and logs "major version mismatch - OTA coprocessor from host"
 - Station connect works (credentials in git-ignored `main/wifi_secrets.h`, auto-reconnect)
-- Open: update the C6 firmware to 3.x via host OTA (optional, current setup works)
+- C6 firmware 2.3.0 quirks: the first connect after switching networks usually drops with
+  reason 8 (ASSOC_LEAVE), the second attempt works, so a user-picked network is tried up to
+  3 times. The STA config is set twice per connect (first one after a change was not applied
+  reliably)
+- Open: update the C6 firmware to 3.x via host OTA; may remove the workarounds above
 - Credentials are managed on the touchscreen (step 7)
 
 ### 6. Internet radio

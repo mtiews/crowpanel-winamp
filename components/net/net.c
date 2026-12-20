@@ -25,6 +25,7 @@ static const char *TAG = "net";
 #define RETRY_MIN_MS        2000
 #define RETRY_MAX_MS        30000
 #define RSSI_REFRESH_MS     5000
+#define PENDING_MAX_TRIES   3   /* the C6 often drops the first attempt on a new network */
 
 typedef struct {
     char ssid[NET_SSID_MAX + 1];
@@ -53,6 +54,7 @@ static volatile uint32_t s_scan_gen;
 
 static known_net_t s_pending;           /* credentials of a user-initiated connect */
 static bool s_pending_valid;
+static int s_pending_tries;             /* attempts made for s_pending */
 static volatile bool s_expect_leave;    /* we disconnected on purpose: ignore that event */
 static uint32_t s_retry_ms = RETRY_MIN_MS;
 
@@ -193,8 +195,14 @@ static void do_connect(const char *ssid, const char *password)
     UNLOCK();
 
     if (busy) {
+        /* Leave the current network first and wait for the driver to confirm, otherwise
+         * esp_wifi_connect() fails while the old connection is still being torn down */
         s_expect_leave = true;
         esp_wifi_disconnect();
+        for (int i = 0; i < 40 && s_expect_leave; i++) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+        }
+        s_expect_leave = false;
     }
     wifi_config_t cfg = {
         .sta = {
@@ -204,9 +212,18 @@ static void do_connect(const char *ssid, const char *password)
     };
     strlcpy((char *)cfg.sta.ssid, ssid, sizeof(cfg.sta.ssid));
     strlcpy((char *)cfg.sta.password, password, sizeof(cfg.sta.password));
+    /* The C6 with esp_hosted 2.3.0 firmware applies the SSID length of the previous config
+     * on the first set_config after a change (seen as a truncated SSID in the disconnect
+     * event, e.g. "Net" instead of "Net-Guest"). Setting the config twice works around it. */
     esp_wifi_set_config(WIFI_IF_STA, &cfg);
-    ESP_LOGI(TAG, "connecting to \"%s\"", ssid);
-    if (esp_wifi_connect() != ESP_OK) {
+    const esp_err_t cfg_err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (cfg_err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_set_config failed: %s", esp_err_to_name(cfg_err));
+    }
+    ESP_LOGI(TAG, "connecting to \"%s\"%s", ssid, password[0] ? "" : " (open)");
+    const esp_err_t err = esp_wifi_connect();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_connect failed: %s", esp_err_to_name(err));
         LOCK();
         s_status.state = NET_STATE_DISCONNECTED;
         UNLOCK();
@@ -232,6 +249,23 @@ static void connect_best(void)
     known_net_t best;
     bool found = false;
     LOCK();
+    /* A network the user picked keeps priority for a few attempts, even before it is saved */
+    if (s_pending_valid && s_pending_tries < PENDING_MAX_TRIES) {
+        for (size_t i = 0; i < s_scan_count && !found; i++) {
+            if (strcmp(s_scan[i].ssid, s_pending.ssid) == 0) {
+                best = s_pending;
+                found = true;
+            }
+        }
+        if (found) {
+            s_pending_tries++;
+            ESP_LOGI(TAG, "retrying \"%s\" (attempt %d)", best.ssid, s_pending_tries);
+        }
+    }
+    if (!found && s_pending_valid) {
+        ESP_LOGW(TAG, "giving up on \"%s\"", s_pending.ssid);
+        s_pending_valid = false;
+    }
     for (size_t i = 0; i < s_scan_count && !found; i++) {   /* sorted: strongest first */
         const int k = known_find(s_scan[i].ssid);
         if (k >= 0) {
@@ -279,6 +313,7 @@ static void net_task(void *arg)
             strlcpy(s_pending.ssid, cmd.ssid, sizeof(s_pending.ssid));
             strlcpy(s_pending.password, cmd.password, sizeof(s_pending.password));
             s_pending_valid = true;
+            s_pending_tries = 1;
             UNLOCK();
             esp_timer_stop(s_retry_timer);
             do_connect(cmd.ssid, cmd.password);
@@ -313,7 +348,8 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
             s_pending_valid = false;
         }
         UNLOCK();
-        ESP_LOGW(TAG, "disconnected (reason %d)", ev->reason);
+        ESP_LOGW(TAG, "disconnected from \"%s\" (reason %d)%s", s_status.ssid, ev->reason,
+                 s_status.auth_failed ? ", wrong password" : "");
         schedule_retry(s_retry_ms);
         s_retry_ms = s_retry_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : s_retry_ms * 2;
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {

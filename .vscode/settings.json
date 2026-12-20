@@ -1,7 +1,7 @@
 {
   "C_Cpp.intelliSenseEngine": "default",
   "idf.currentSetup": "D:\\esp\\v6.1.1\\esp-idf",
-  "idf.port": "COM9",
+  "idf.port": "COM12",
   "idf.flashType": "UART",
   "idf.customExtraVars": {
     "IDF_TARGET": "esp32p4"

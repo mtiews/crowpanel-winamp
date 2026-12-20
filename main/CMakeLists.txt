@@ -1,3 +1,3 @@
 idf_component_register(SRCS "main.c"
-                       PRIV_REQUIRES board
+                       PRIV_REQUIRES board player
                        INCLUDE_DIRS ".")

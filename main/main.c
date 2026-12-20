@@ -1,9 +1,16 @@
 #include "board.h"
 #include "board_audio.h"
-#include <math.h>
+#include "board_sd.h"
+#include "player.h"
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 static const char *TAG = "main";
@@ -29,66 +36,99 @@ static void splash_create(lv_display_t *disp)
     lv_obj_align_to(sub, title, LV_ALIGN_OUT_BOTTOM_MID, 0, 16);
 }
 
-/* ---------- Audio bring-up test: sine tones on the speaker output ---------- */
-#define TONE_SAMPLE_RATE    44100
-#define TONE_AMPLITUDE      0.6f    /* of full scale; the amp is quiet, 0.25 was barely audible */
-#define TONE_FADE_FRAMES    441     /* 10 ms fade in/out against clicks */
-#define TONE_CHUNK_FRAMES   256
+/* ---------- SD card test: play every audio file in the card's root folder ---------- */
+#define MAX_TRACKS          64
+#define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 
-typedef enum { CH_BOTH, CH_LEFT, CH_RIGHT } tone_channel_t;
+static SemaphoreHandle_t s_track_done;
 
-static void tone_play(float freq_hz, uint32_t duration_ms, tone_channel_t ch)
+static void on_player_event(player_event_t ev, void *ctx)
 {
-    static int16_t buf[TONE_CHUNK_FRAMES * 2];
-    const uint32_t total = TONE_SAMPLE_RATE * duration_ms / 1000;
-    const float step = 2.0f * (float)M_PI * freq_hz / TONE_SAMPLE_RATE;
-    float phase = 0.0f;
-
-    for (uint32_t done = 0; done < total;) {
-        const uint32_t n = (total - done) < TONE_CHUNK_FRAMES ? (total - done) : TONE_CHUNK_FRAMES;
-        for (uint32_t i = 0; i < n; i++) {
-            const uint32_t pos = done + i;
-            float env = 1.0f;
-            if (pos < TONE_FADE_FRAMES) {
-                env = (float)pos / TONE_FADE_FRAMES;
-            } else if (total - pos < TONE_FADE_FRAMES) {
-                env = (float)(total - pos) / TONE_FADE_FRAMES;
-            }
-            const int16_t s = (int16_t)(sinf(phase) * env * TONE_AMPLITUDE * 32767.0f);
-            phase += step;
-            if (phase > 2.0f * (float)M_PI) {
-                phase -= 2.0f * (float)M_PI;
-            }
-            buf[2 * i] = (ch == CH_RIGHT) ? 0 : s;
-            buf[2 * i + 1] = (ch == CH_LEFT) ? 0 : s;
-        }
-        board_audio_write(buf, n, NULL, 1000);
-        done += n;
+    if (ev != PLAYER_EVENT_STARTED) {
+        xSemaphoreGive(s_track_done);
     }
 }
 
-static void tone_test_task(void *arg)
+static bool is_audio_file(const char *name)
 {
-    static const float scale[] = { 261.63f, 293.66f, 329.63f, 349.23f, 392.00f, 440.00f, 493.88f, 523.25f };
-
-    board_audio_set_amp(true);
-    vTaskDelay(pdMS_TO_TICKS(50));
-
-    ESP_LOGI(TAG, "tone test: C major scale, both channels");
-    for (size_t i = 0; i < sizeof(scale) / sizeof(scale[0]); i++) {
-        tone_play(scale[i], 300, CH_BOTH);
+    static const char *exts[] = { ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg" };
+    const char *ext = strrchr(name, '.');
+    for (size_t i = 0; ext && i < sizeof(exts) / sizeof(exts[0]); i++) {
+        if (strcasecmp(ext, exts[i]) == 0) {
+            return true;
+        }
     }
-    vTaskDelay(pdMS_TO_TICKS(500));
-    ESP_LOGI(TAG, "tone test: 440 Hz left only");
-    tone_play(440.0f, 1000, CH_LEFT);
-    vTaskDelay(pdMS_TO_TICKS(500));
-    ESP_LOGI(TAG, "tone test: 440 Hz right only");
-    tone_play(440.0f, 1000, CH_RIGHT);
+    return false;
+}
 
-    /* Let the DMA drain before muting */
-    vTaskDelay(pdMS_TO_TICKS(100));
-    board_audio_set_amp(false);
-    ESP_LOGI(TAG, "tone test done");
+static int cmp_str(const void *a, const void *b)
+{
+    return strcasecmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+#define SCAN_MAX_DEPTH      4
+
+static size_t scan_dir(const char *path, char **tracks, size_t count, int depth)
+{
+    DIR *dir = opendir(path);
+    if (!dir) {
+        ESP_LOGW(TAG, "cannot open %s", path);
+        return count;
+    }
+    struct dirent *e;
+    while ((e = readdir(dir)) && count < MAX_TRACKS) {
+        if (e->d_name[0] == '.') {
+            continue;   /* hidden files, also macOS "._" metadata files */
+        }
+        char *full = NULL;
+        if (asprintf(&full, "%s/%s", path, e->d_name) < 0) {
+            break;
+        }
+        if (e->d_type == DT_DIR) {
+            if (depth < SCAN_MAX_DEPTH && strcasecmp(e->d_name, "System Volume Information") != 0) {
+                count = scan_dir(full, tracks, count, depth + 1);
+            }
+            free(full);
+        } else if (e->d_type == DT_REG && is_audio_file(e->d_name)) {
+            tracks[count++] = full;
+        } else {
+            ESP_LOGD(TAG, "skip %s", full);
+            free(full);
+        }
+    }
+    closedir(dir);
+    return count;
+}
+
+static void sd_play_task(void *arg)
+{
+    static char *tracks[MAX_TRACKS];
+    const size_t count = scan_dir(BOARD_SD_MOUNT_POINT, tracks, 0, 0);
+    qsort(tracks, count, sizeof(tracks[0]), cmp_str);
+    ESP_LOGI(TAG, "%u audio file(s) on SD card", (unsigned)count);
+    for (size_t i = 0; i < count; i++) {
+        ESP_LOGI(TAG, "  %s", tracks[i]);
+    }
+    if (count == 0) {
+        DIR *dir = opendir(BOARD_SD_MOUNT_POINT);
+        struct dirent *e;
+        while (dir && (e = readdir(dir))) {
+            ESP_LOGI(TAG, "  root entry: %s (type %d)", e->d_name, e->d_type);
+        }
+        if (dir) {
+            closedir(dir);
+        }
+    }
+
+    for (size_t i = 0; i < count; i++) {
+        ESP_LOGI(TAG, "track %u/%u", (unsigned)(i + 1), (unsigned)count);
+        player_play(tracks[i]);
+        xSemaphoreTake(s_track_done, portMAX_DELAY);
+    }
+    ESP_LOGI(TAG, "all tracks played");
+    for (size_t i = 0; i < count; i++) {
+        free(tracks[i]);
+    }
     vTaskDelete(NULL);
 }
 
@@ -107,6 +147,10 @@ void app_main(void)
     ESP_ERROR_CHECK(board_set_backlight(100));
     ESP_LOGI(TAG, "started");
 
-    ESP_ERROR_CHECK(board_audio_init(TONE_SAMPLE_RATE));
-    xTaskCreate(tone_test_task, "tone_test", 4096, NULL, 5, NULL);
+    ESP_ERROR_CHECK(board_audio_init(AUDIO_SAMPLE_RATE));
+    s_track_done = xSemaphoreCreateBinary();
+    ESP_ERROR_CHECK(player_init(on_player_event, NULL));
+    if (board_sd_mount() == ESP_OK) {
+        xTaskCreate(sd_play_task, "sd_play", 4096, NULL, 5, NULL);
+    }
 }

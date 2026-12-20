@@ -9,8 +9,8 @@ Project overview: [README.md](README.md)
 | 1 | ESP-IDF set up, hello_world flashed | done |
 | 2 | Display, touch, backlight working (`components/board`) | done |
 | 3 | Audio output on the directly connected speakers | done |
-| 4 | Audio pipeline from SD card: WAV -> MP3 | next |
-| 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | open, highest risk |
+| 4 | Audio pipeline from SD card: WAV -> MP3 | done |
+| 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | next, highest risk |
 | 6 | Internet radio (MP3/AAC streams) | open |
 | 7 | Player UI in retro style | open |
 | 8 | External speaker: USB audio (UAC host) test, else Bluetooth via extra ESP32 | open, main goal |
@@ -32,9 +32,10 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 
 ### 4. Audio pipeline from SD card
 
-- Mount the SD card (see Elecrow Lesson08/Lesson12 `bsp_sd`)
-- Play WAV, then MP3 (decoder e.g. `esp_audio_codec` from the component registry)
-- Keep the player logic in its own component (`components/player`), independent of the UI
+- SD card: SDMMC slot 0, 1-bit, mounted at `/sdcard` (`board_sd`)
+- `components/player`: `esp_audio_codec` simple decoder (MP3, WAV, AAC, M4A, FLAC, OGG), own task,
+  volume with extra gain. Verified with 48 kHz stereo MP3s from subfolders
+- Test app in `main` plays all audio files on the card in order
 
 ### 5. Wi-Fi via ESP32-C6
 

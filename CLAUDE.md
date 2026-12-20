@@ -21,21 +21,22 @@ Source of truth: Elecrow's ESP-IDF examples
 | Touch | GT911, INT 42, RST 36, address 0x5D (fallback 0x14) |
 | STC8H1K co-processor | I2C 0x2F. Reg 0x20 = backlight PWM 0..100. Also battery info (0x00), GPIO in (0x10) / out (0x18): out 0 = touch RST, 1 = camera RST, 2 = audio amp enable, 3 = LCD backlight power |
 | Audio out | I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23. Simple amp; Elecrow example plays WAV only. Speakers are wired directly to the board |
-| SD card | see Elecrow Lesson08/Lesson12 `bsp_sd` |
+| SD card | SDMMC slot 0, 1-bit only (D1..D3 pins are used by display/touch): CLK 43, CMD 44, D0 39 |
 | Wi-Fi/BLE | ESP32-C6 co-processor via `esp_hosted`. Elecrow uses esp_hosted ~2.7 on IDF 5.5; IDF 6.1 likely needs a newer esp_hosted and a matching C6 firmware update (Elecrow ships a P4-hosted OTA tool for the C6) |
 | USB 2.0 | Elecrow only shows device mode (HID). Whether the port supplies 5 V VBUS in host mode is unverified - check the schematic in the Elecrow repo (`Eagle_SCH&PCB`) |
-| Serial | CH340K on COM9 |
+| Serial | CH340K; the COM port changes on reconnect (was COM9, now COM12) - check before flashing |
 
 Colors: RGB565 without byte swap is correct (verified).
 
 ## Build, flash, monitor
 
-- In VS Code: ESP-IDF extension, target esp32p4, port COM9.
+- In VS Code: ESP-IDF extension, target esp32p4, port COM12 (may change).
 - From a shell (Claude): the stock `export.ps1` fails with the EIM tool layout. Use
-  `. .\tools\idf-env.ps1` in PowerShell, then `idf.py build` / `idf.py -p COM9 flash`.
+  `. .\tools\idf-env.ps1` in PowerShell, then `idf.py build` / `idf.py -p COM12 flash`.
   Git Bash/MSYS is rejected by idf.py - use PowerShell.
-- COM9 busy ("Zugriff verweigert"): usually leftover VS Code `idf_monitor` processes.
+- COM port busy ("Zugriff verweigert"): usually leftover VS Code `idf_monitor` processes.
   Ask Marcel before killing processes Claude did not start.
+- `esp_audio_codec` is pinned to ~2.5.0: 2.6+ requires P4 chip rev >= 3.0 and fails the build.
 - After changing `sdkconfig.defaults`, delete `sdkconfig` so it gets regenerated.
 
 ## Code layout and conventions

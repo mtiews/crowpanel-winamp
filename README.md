@@ -8,7 +8,7 @@ Roadmap and status: [PLAN.md](PLAN.md)
 ## Goals
 
 - Touch UI in an own retro design: LED-style display, spectrum analyzer, playlist
-- **Sources:** internet radio, SD card, later Spotify Connect via cspot (needs Premium)
+- **Sources:** internet radio, SD card
 - **Output:** the Bluetooth speaker, connected via USB audio or Bluetooth (main goal);
   speakers wired directly to the board serve as test output until then
 
@@ -17,7 +17,7 @@ Roadmap and status: [PLAN.md](PLAN.md)
 | Part | Role |
 |------|------|
 | ESP32-P4 | UI (LVGL), audio decoding (MP3, AAC), SD card, audio output (I2S or USB) |
-| ESP32-C6 | Wi-Fi co-processor via `esp_hosted` (radio streams, Spotify) |
+| ESP32-C6 | Wi-Fi co-processor via `esp_hosted` (radio streams) |
 | Speakers | USB speaker (USB Audio Class 1.0, e.g. Teufel MYND), else the speakers wired to the board's output |
 
 ## Usage

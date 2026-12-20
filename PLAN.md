@@ -14,7 +14,7 @@ Project overview: [README.md](README.md)
 | 6 | Internet radio (MP3/AAC streams) | done (station list in `radio.m3u` on the SD card) |
 | 7 | Player UI in retro style | in progress: first version on device |
 | 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | USB audio works with the MYND; stability test running |
-| 9 | Spotify via cspot | open, verify it still works first |
+| 9 | Streaming services (Spotify, SoundCloud) | deferred (Dec 2026) |
 
 Update this table when a step changes state.
 
@@ -118,7 +118,15 @@ Classic Bluetooth (A2DP) needs an original ESP32. The board's radio module slot 
 - [ ] ESP32 DevKitC or board with **ESP32-WROOM-32** (no S3, C3 or C6)
 - [ ] Dupont wires (female-female) for I2S to the GPIO header
 
-### 9. Spotify via cspot
+### 9. Streaming services (deferred)
 
-- Spotify Connect, needs Premium
-- Check first whether cspot still works with the current Spotify API
+Checked in Dec 2026, not worth it for now:
+
+- Spotify: cspot (unofficial Spotify Connect) is against Spotify's terms, and Spotify refuses audio
+  keys to such clients (cspot issue #181, Dec 2026): tracks show up but stay silent. The Web API
+  (dev mode: owner needs Premium, max. 5 users) can list playlists but not play audio.
+  Workaround: phone via Bluetooth straight to the speaker.
+- SoundCloud: API apps only with an Artist Pro subscription (since May 2026), streams are AAC HLS
+  only. Would need an HLS client, an OAuth login without a browser on the device and a new tab.
+- Simpler alternative if network music is wanted: a Subsonic-compatible server (e.g. Navidrome),
+  plain REST API with playlists/favorites and direct MP3 streams.

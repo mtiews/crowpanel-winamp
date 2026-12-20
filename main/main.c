@@ -2,6 +2,9 @@
 #include "board_audio.h"
 #include "board_sd.h"
 #include "net.h"
+#if __has_include("wifi_secrets.h")
+#include "wifi_secrets.h"
+#endif
 #include "player.h"
 #include <dirent.h>
 #include <stdio.h>
@@ -157,6 +160,14 @@ void app_main(void)
     }
 
     if (net_init() == ESP_OK) {
+#ifdef WIFI_SSID
+        net_connect(WIFI_SSID, WIFI_PASSWORD);
+        if (net_wait_connected(15000) != ESP_OK) {
+            ESP_LOGW(TAG, "no Wi-Fi connection yet, keeps retrying in the background");
+        }
+#else
+        ESP_LOGW(TAG, "no main/wifi_secrets.h - copy wifi_secrets.h.example to set up Wi-Fi");
         net_scan_log();
+#endif
     }
 }

@@ -3,6 +3,7 @@
  * Pin mapping and panel timings taken from Elecrow's official ESP-IDF examples.
  */
 #include "board.h"
+#include "board_priv.h"
 
 #include "driver/i2c_master.h"
 #include "esp_check.h"
@@ -22,6 +23,7 @@ static const char *TAG = "board";
 
 /* ---------- STC8H1K co-processor (backlight PWM, battery, misc GPIO) ---------- */
 #define STC8_I2C_ADDR       0x2F
+#define STC8_REG_SET_GPIO   0x18    /* + output number; level 0/1 */
 #define STC8_REG_SET_PWM    0x20    /* + channel; channel 0 = LCD backlight, duty 0..100 */
 #define STC8_PWM_LCD_BL     0
 
@@ -75,6 +77,13 @@ static esp_err_t stc8_init(void)
         .scl_speed_hz = I2C_SPEED_HZ,
     };
     return i2c_master_bus_add_device(s_i2c_bus, &cfg, &s_stc8);
+}
+
+esp_err_t board_stc8_set_gpio(board_stc8_out_t out, bool level)
+{
+    ESP_RETURN_ON_FALSE(s_stc8, ESP_ERR_INVALID_STATE, TAG, "STC8 not initialized");
+    const uint8_t buf[2] = { STC8_REG_SET_GPIO + out, level ? 1 : 0 };
+    return i2c_master_transmit(s_stc8, buf, sizeof(buf), 100);
 }
 
 esp_err_t board_set_backlight(uint8_t percent)
@@ -207,6 +216,8 @@ esp_err_t board_init(lv_display_t **out_disp)
     ESP_RETURN_ON_ERROR(stc8_init(), TAG, "STC8 init failed");
     /* Keep the backlight dark until the first frame is ready */
     board_set_backlight(0);
+    /* Amp off until audio is actually played (avoids noise from an idle I2S line) */
+    board_stc8_set_gpio(BOARD_STC8_OUT_AMP_SD, true);
 
     ESP_RETURN_ON_ERROR(lcd_init(), TAG, "LCD init failed");
     ESP_RETURN_ON_ERROR(touch_init(), TAG, "touch init failed");

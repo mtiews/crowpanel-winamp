@@ -1,4 +1,4 @@
-description: Board support for the Elecrow CrowPanel Advanced 5" ESP32-P4 (display, touch, backlight)
+description: Board support for the Elecrow CrowPanel Advanced 5" ESP32-P4 (display, touch, backlight, audio out)
 dependencies:
   idf: ">=6.0"
   lvgl/lvgl: "^9.6"

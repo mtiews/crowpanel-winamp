@@ -8,8 +8,8 @@ Project overview: [README.md](README.md)
 |---|------|-------|
 | 1 | ESP-IDF set up, hello_world flashed | done |
 | 2 | Display, touch, backlight working (`components/board`) | done |
-| 3 | Audio output on the directly connected speakers | next |
-| 4 | Audio pipeline from SD card: WAV -> MP3 | open |
+| 3 | Audio output on the directly connected speakers | done |
+| 4 | Audio pipeline from SD card: WAV -> MP3 | next |
 | 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | open, highest risk |
 | 6 | Internet radio (MP3/AAC streams) | open |
 | 7 | Player UI in retro style | open |
@@ -26,7 +26,8 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 
 - I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23
 - Enable the amp via STC8 GPIO out 2 before playing
-- First test: generated sine tone, then a short WAV embedded in flash
+- Sine tone test works (`board_audio` in `components/board`, test in `main`). The amp is quiet:
+  25 % full scale was barely audible, so the player needs enough software gain
 - Reference: Elecrow WAV example in `example/V1.0/idf-code`
 
 ### 4. Audio pipeline from SD card

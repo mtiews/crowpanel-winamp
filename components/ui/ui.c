@@ -50,9 +50,8 @@ static lv_obj_t *panel_create(lv_obj_t *parent, int x, int y, int w, int h)
     lv_obj_t *p = lv_obj_create(parent);
     lv_obj_set_pos(p, x, y);
     lv_obj_set_size(p, w, h);
-    lv_obj_set_style_bg_color(p, COL_PANEL_HI, 0);
-    lv_obj_set_style_bg_grad_color(p, COL_PANEL, 0);
-    lv_obj_set_style_bg_grad_dir(p, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_color(p, COL_PANEL, 0);
+    lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(p, COL_EDGE, 0);
     lv_obj_set_style_border_width(p, 1, 0);
     lv_obj_set_style_radius(p, 4, 0);
@@ -340,16 +339,14 @@ static void ui_tick(lv_timer_t *t)
 
 /* ---------- build ---------- */
 
-static lv_obj_t *transport_button(lv_obj_t *parent, const char *symbol, int x, lv_event_cb_t cb)
+static lv_obj_t *transport_button(lv_obj_t *parent, const char *symbol, int x, int y, lv_event_cb_t cb)
 {
     lv_obj_t *btn = lv_button_create(parent);
-    lv_obj_set_pos(btn, x, 6);
-    lv_obj_set_size(btn, 76, 52);
+    lv_obj_set_pos(btn, x, y);
+    lv_obj_set_size(btn, 78, 62);
     lv_obj_set_style_bg_color(btn, COL_PANEL_HI, 0);
-    lv_obj_set_style_bg_grad_color(btn, lv_color_hex(0x23252d), 0);
-    lv_obj_set_style_bg_grad_dir(btn, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(btn, COL_ACCENT, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_grad_color(btn, COL_ACCENT, LV_STATE_PRESSED);
     lv_obj_set_style_border_color(btn, COL_EDGE, 0);
     lv_obj_set_style_border_width(btn, 1, 0);
     lv_obj_set_style_radius(btn, 3, 0);
@@ -374,7 +371,7 @@ static void list_styles_init(void)
     lv_style_set_text_color(&s_row_style, COL_LCD_DIM);
     lv_style_set_text_font(&s_row_style, &lv_font_unscii_16);
     lv_style_set_pad_hor(&s_row_style, 10);
-    lv_style_set_pad_ver(&s_row_style, 10);
+    lv_style_set_pad_ver(&s_row_style, 16);
     lv_style_set_border_width(&s_row_style, 1);
     lv_style_set_border_side(&s_row_style, LV_BORDER_SIDE_BOTTOM);
     lv_style_set_border_color(&s_row_style, COL_LCD_OFF);
@@ -429,27 +426,30 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     }
 
     list_styles_init();
+    lv_display_set_theme(disp, lv_theme_default_init(disp, COL_ACCENT, COL_LCD_ON, true, &lv_font_montserrat_20));
 
     lv_obj_t *scr = lv_display_get_screen_active(disp);
     lv_obj_clean(scr);
     lv_obj_set_style_bg_color(scr, COL_BG, 0);
     lv_obj_set_scrollable(scr, false);
 
-    /* --- main window: LCD + spectrum --- */
-    lv_obj_t *main_win = panel_create(scr, 6, 6, 788, 196);
+    /* Layout: left column = display, spectrum, controls; right column = playlists */
 
-    lv_obj_t *lcd = lcd_create(main_win, 8, 8, 452, 178);
-    s_state_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_ON, 12, 16);
-    s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 56, 4);
-    s_info = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 220, 24);
-    s_title = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_ON, 12, 82);
-    lv_obj_set_width(s_title, 424);
+    /* --- display + spectrum --- */
+    lv_obj_t *main_win = panel_create(scr, 6, 6, 430, 326);
+
+    lv_obj_t *lcd = lcd_create(main_win, 7, 7, 414, 150);
+    s_state_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_ON, 12, 14);
+    s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 52, 0);
+    s_info = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 12, 62);
+    s_title = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_ON, 12, 92);
+    lv_obj_set_width(s_title, 386);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
-    s_subtitle = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 12, 116);
-    lv_obj_set_width(s_subtitle, 424);
+    s_subtitle = lcd_label(lcd, &lv_font_unscii_16, COL_LCD_DIM, 12, 120);
+    lv_obj_set_width(s_subtitle, 386);
     lv_label_set_long_mode(s_subtitle, LV_LABEL_LONG_MODE_DOTS);
 
-    lv_obj_t *spec_frame = lcd_create(main_win, 468, 8, 310, 178);
+    lv_obj_t *spec_frame = lcd_create(main_win, 7, 164, 414, 154);
     s_spectrum = lv_obj_create(spec_frame);
     lv_obj_remove_style_all(s_spectrum);
     lv_obj_set_size(s_spectrum, lv_pct(100), lv_pct(100));
@@ -457,69 +457,73 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_add_event_cb(s_spectrum, spectrum_draw, LV_EVENT_DRAW_MAIN, NULL);
 
     /* --- transport + volume --- */
-    lv_obj_t *ctrl = panel_create(scr, 6, 208, 788, 64);
-    transport_button(ctrl, LV_SYMBOL_PREV, 8, on_prev);
-    transport_button(ctrl, LV_SYMBOL_PLAY, 90, on_play);
-    transport_button(ctrl, LV_SYMBOL_PAUSE, 172, on_pause);
-    transport_button(ctrl, LV_SYMBOL_STOP, 254, on_stop);
-    transport_button(ctrl, LV_SYMBOL_NEXT, 336, on_next);
+    lv_obj_t *ctrl = panel_create(scr, 6, 338, 430, 136);
+    transport_button(ctrl, LV_SYMBOL_PREV, 8, 8, on_prev);
+    transport_button(ctrl, LV_SYMBOL_PLAY, 92, 8, on_play);
+    transport_button(ctrl, LV_SYMBOL_PAUSE, 176, 8, on_pause);
+    transport_button(ctrl, LV_SYMBOL_STOP, 260, 8, on_stop);
+    transport_button(ctrl, LV_SYMBOL_NEXT, 344, 8, on_next);
 
     lv_obj_t *vol_icon = lv_label_create(ctrl);
     lv_obj_set_style_text_font(vol_icon, &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(vol_icon, COL_TEXT, 0);
     lv_label_set_text(vol_icon, LV_SYMBOL_VOLUME_MAX);
-    lv_obj_set_pos(vol_icon, 436, 16);
+    lv_obj_set_pos(vol_icon, 12, 88);
 
     lv_obj_t *vol = lv_slider_create(ctrl);
-    lv_obj_set_pos(vol, 484, 24);
-    lv_obj_set_size(vol, 220, 14);
+    lv_obj_set_pos(vol, 62, 98);
+    lv_obj_set_size(vol, 280, 14);
     lv_slider_set_range(vol, 0, 100);
     lv_slider_set_value(vol, player_get_volume(), LV_ANIM_OFF);
     lv_obj_set_style_bg_color(vol, COL_LCD, LV_PART_MAIN);
     lv_obj_set_style_bg_color(vol, COL_ACCENT, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(vol, COL_TEXT, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(vol, 6, LV_PART_KNOB);
-    lv_obj_set_ext_click_area(vol, 16);
+    lv_obj_set_style_pad_all(vol, 8, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(vol, 20);
     lv_obj_add_event_cb(vol, on_volume, LV_EVENT_VALUE_CHANGED, NULL);
 
     s_vol_label = lv_label_create(ctrl);
     lv_obj_set_style_text_font(s_vol_label, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(s_vol_label, COL_TEXT, 0);
-    lv_obj_set_pos(s_vol_label, 720, 19);
+    lv_obj_set_pos(s_vol_label, 360, 93);
     lv_label_set_text_fmt(s_vol_label, "%d%%", player_get_volume());
 
-    /* --- playlists --- */
+    /* --- playlists: full height on the right --- */
     lv_obj_t *tv = lv_tabview_create(scr);
-    lv_obj_set_pos(tv, 6, 278);
-    lv_obj_set_size(tv, 788, 196);
-    lv_tabview_set_tab_bar_size(tv, 36);
+    lv_obj_set_pos(tv, 442, 6);
+    lv_obj_set_size(tv, 352, 468);
+    lv_tabview_set_tab_bar_size(tv, 44);
     lv_obj_set_style_bg_color(tv, COL_PANEL, 0);
     lv_obj_set_style_border_color(tv, COL_EDGE, 0);
     lv_obj_set_style_border_width(tv, 1, 0);
     lv_obj_set_style_radius(tv, 4, 0);
 
     lv_obj_t *bar = lv_tabview_get_tab_bar(tv);
-    lv_obj_set_style_bg_color(bar, COL_PANEL_HI, 0);
+    lv_obj_set_style_bg_color(bar, COL_PANEL, 0);
     lv_obj_set_style_text_font(bar, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(bar, COL_TEXT, 0);
 
     char tab_name[32];
-    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_WIFI "  RADIO (%u)", (unsigned)station_count);
+    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_WIFI " RADIO");
     s_radio_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
-    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD "  SD CARD (%u)", (unsigned)track_count);
+    snprintf(tab_name, sizeof(tab_name), LV_SYMBOL_SD_CARD " SD (%u)", (unsigned)track_count);
     s_sd_list = playlist_create(lv_tabview_add_tab(tv, tab_name));
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
+    for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
+        lv_obj_t *tab_btn = lv_obj_get_child(bar, i);
+        lv_obj_set_style_bg_opa(tab_btn, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(tab_btn, COL_TEXT, 0);
+        lv_obj_set_style_text_color(tab_btn, COL_ACCENT, LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(tab_btn, COL_ACCENT, LV_STATE_CHECKED);
+    }
 
     for (size_t i = 0; i < station_count; i++) {
         playlist_add(s_radio_list, stations[i].name, (intptr_t)i);
     }
-    char name[160], folder[96];
+    char name[160];
     for (size_t i = 0; i < track_count; i++) {
         track_name(tracks[i], name, sizeof(name));
-        track_folder(tracks[i], folder, sizeof(folder));
-        char line[260];
-        snprintf(line, sizeof(line), "%s  [%s]", name, folder);
-        playlist_add(s_sd_list, line, (intptr_t)(0x10000 | i));
+        playlist_add(s_sd_list, name, (intptr_t)(0x10000 | i));
     }
     if (s_mode == MODE_SD) {
         lv_tabview_set_active(tv, 1, LV_ANIM_OFF);

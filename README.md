@@ -1,16 +1,64 @@
 # CrowPanel Player
 
-A retro-style touch music player (inspired by classic desktop MP3 players) for the
-Elecrow CrowPanel Advanced 5" (ESP32-P4 + ESP32-C6), built with ESP-IDF 6.1 and LVGL 9.
+**Turn a Teufel MYND into a standalone internet radio and music player - no smartphone needed.**
 
-Roadmap and status: [PLAN.md](PLAN.md)
+<p align="center">
+  <img src="docs/img/mynd-side.jpg" alt="CrowPanel Player on top of a Teufel MYND, connected by one USB-C cable" width="720">
+</p>
 
-## Goals
+A Bluetooth speaker is great - until you have to unlock your phone, open an app and pair it
+every time you just want some music. CrowPanel Player puts a 5" touch screen on top of the
+speaker: tap a station or an album and it plays. No app, no account, no cloud.
 
-- Touch UI in an own retro design: LED-style display, spectrum analyzer, playlist
-- **Sources:** internet radio, SD card
-- **Output:** the Bluetooth speaker, connected via USB audio or Bluetooth (main goal);
-  speakers wired directly to the board serve as test output until then
+## One cable, that's it
+
+The panel and the MYND are connected with a **single USB-C cable**:
+
+- the **MYND powers the panel** through the cable - no extra power supply,
+- and at the same time the **panel uses the MYND as its USB sound card** - digital audio,
+  no Bluetooth pairing, no analog cable.
+
+Thanks to the MYND's battery the whole setup stays portable.
+
+## Features
+
+- 📻 **Internet radio** - your own station list as a simple text file (`radio.m3u`) on the SD
+  card, MP3 and AAC/HE-AAC streams, live song titles
+- 💾 **Music from the SD card** - browse folders, tap a track and the album plays in order
+- 📊 **Retro look** - LED-style display, 24-band spectrum analyzer, scrolling titles; an own
+  design inspired by classic desktop MP3 players
+- 🔊 **Plug and play audio** - sound goes to the USB speaker as soon as it is connected, and back
+  to the board's own speaker output when it is removed
+- 📶 **Wi-Fi set up on the device** - network scan, on-screen keyboard, several known networks
+- ⚙️ **Settings** - display brightness, device info (firmware, network, audio output, SD card)
+
+<p align="center">
+  <img src="docs/img/panel.jpg" alt="Player screen: LED display, spectrum analyzer and station list" width="49%">
+  <img src="docs/img/mynd-front.jpg" alt="The panel on top of the MYND" width="41%">
+</p>
+
+## What you need
+
+| Part | Notes |
+|------|-------|
+| [Elecrow CrowPanel Advanced 5" ESP32-P4](https://github.com/Elecrow-RD/-CrowPanel-Advanced-5inch-ESP32-P4-HMI-AI-Display-800x480-IPS-Touch-Screen) | Board version V1.0, 800x480 touch display |
+| Teufel MYND | Tested speaker. Other USB speakers (USB Audio Class 1.0) should work too, but must power the USB connection themselves |
+| USB-C to USB-C cable | MYND to the panel's native USB-C port (not the CH340 port) |
+| microSD card | FAT32 (cards up to 32 GB come that way), for the station list and your music |
+
+## Getting started
+
+1. Build and flash the firmware (see [Build](#build)).
+2. Copy your music to the SD card and insert it. On first start the player creates
+   `radio.m3u` with a few default stations - edit it on a computer (see [Radio stations](#radio-stations)).
+3. Connect the MYND, switch it on, tap the gear button and join your Wi-Fi.
+4. Pick a station or an album. Enjoy. 🎶
+
+---
+
+# Technical details
+
+Built with ESP-IDF 6.1 and LVGL 9; the UI is written in code. Roadmap and status: [PLAN.md](PLAN.md)
 
 ## Architecture
 
@@ -82,7 +130,7 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/usb_audio` | USB host audio output (UAC 1.0) |
 | `components/library` | SD card folder listing, natural sort order |
 | `components/ui` | LVGL player screen and settings screen |
-| `main` | Application entry, SD library scan, station list (`radio.m3u`) |
+| `main` | Application entry, SD card mount, station list (`radio.m3u`), settings in NVS |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |
 
 ## Links

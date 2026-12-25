@@ -122,6 +122,11 @@ only the test output until then.
 - Done: the MYND's buttons work while the panel plays. In USB mode they only send HID consumer
   control reports (volume up/down, play/pause), handled via `usb_host_hid` in
   `components/usb_audio/usb_keys.c`. They change the panel volume; the app volume stays as is
+- Known limit: switching the MYND on while the cable is already plugged in does not bring up its
+  USB audio; the cable has to be replugged. On a PC power off/on works, because the PC supplies
+  VBUS. With the panel the MYND is the power source and only enables USB data on cable attach.
+  Power cycling the root port does not help, and the board's USB-C port (fixed 5.1k Rd, VBUS
+  input-only, no switch) offers nothing to simulate a replug
 
 **Option B: Bluetooth via extra ESP32**
 

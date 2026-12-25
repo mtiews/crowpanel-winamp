@@ -23,7 +23,7 @@ Source of truth: Elecrow's ESP-IDF examples
 | Audio out | I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23. Simple amp; Elecrow example plays WAV only. Speakers are wired directly to the board |
 | SD card | SDMMC slot 0, 1-bit only (D1..D3 pins are used by display/touch): CLK 43, CMD 44, D0 39 |
 | Wi-Fi/BLE | ESP32-C6 co-processor, esp_hosted over SDIO slot 1, 4-bit, 40 MHz: CMD 54, CLK 53, D0..D3 52/51/50/49, C6 reset GPIO 20. C6 ships with esp_hosted firmware 2.3.0 (verified); host uses esp_hosted 3.1 in compatibility mode |
-| USB 2.0 | Elecrow only shows device mode (HID). Whether the port supplies 5 V VBUS in host mode is unverified - check the schematic in the Elecrow repo (`Eagle_SCH&PCB`) |
+| USB 2.0 | Native port J16 (V1.0 schematic): CC1/CC2 fixed 5.1k Rd (sink only, no PD/CC controller), VBUS input-only via Schottky diodes (board cannot supply 5 V), D+/D- via 22R straight to the P4. Nothing on the port is software controllable |
 | Serial | CH340K; the COM port changes on reconnect (was COM9, now COM12) - check before flashing |
 
 Colors: RGB565 without byte swap is correct, data pin order verified with a per-bit test pattern.

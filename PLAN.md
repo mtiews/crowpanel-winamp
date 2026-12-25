@@ -13,7 +13,7 @@ Project overview: [README.md](README.md)
 | 5 | Wi-Fi via ESP32-C6 (`esp_hosted` + `esp_wifi_remote`) | done |
 | 6 | Internet radio (MP3/AAC streams) | done (station list in `radio.m3u` on the SD card) |
 | 7 | Player UI in retro style | in progress: first version on device |
-| 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | USB audio works with the MYND; stability test running |
+| 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | done: USB audio with the MYND, media keys; Bluetooth not needed so far |
 | 9 | Streaming services (Spotify, SoundCloud) | deferred (Dec 2026) |
 
 Update this table when a step changes state.
@@ -109,10 +109,10 @@ only the test output until then.
 - Output routing in the player: USB speaker when connected, else I2S; hot-plug both ways.
   Device volume is set to 100 %, loudness via the player gain; the MYND's own volume
   (buttons/app) is a separate stage
-- Issue: the UI froze (taskLVGL waiting for the LCD VSYNC forever) shortly after USB
+- Closed (not seen since the USB host moved to core 1): the UI froze (taskLVGL waiting for the LCD VSYNC forever) shortly after USB
   reconnects. USB host and its interrupt now run on core 1, away from the display on core 0;
   under test. A UI stall watchdog in `main.c` logs task states, plus a diagnostics line every 10 s
-- Issue: the MYND link drops every few minutes (root port reset), possibly power related
+- Closed (not seen since the stream stays open): the MYND link dropped every few minutes (root port reset)
 - Fixed: the MYND's own volume (the one in its app) fell to 0 now and then. Trigger: stopping and
   restarting the USB stream (alt setting 0 -> 1), which happened per track and on 44.1/48 kHz
   changes. Now the stream is started once per connection and never stopped (no data = no

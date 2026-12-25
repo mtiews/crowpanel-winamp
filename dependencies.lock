@@ -1,4 +1,14 @@
 dependencies:
+  espressif/cjson:
+    component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.19~2
   espressif/cmake_utilities:
     component_hash: 351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f
     dependencies:
@@ -10,7 +20,7 @@ dependencies:
       type: service
     version: 0.5.3
   espressif/eppp_link:
-    component_hash: c1369b37f2b0b427b198ae14e07e7547d3da92b95fe4dc7f949e5de560b35f21
+    component_hash: 37eec7e7e8316f530a9e5a5531339bf2c297540f57b1c1135158579434db45e1
     dependencies:
     - name: espressif/esp_serial_slave_link
       registry_url: https://components.espressif.com
@@ -22,7 +32,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.1.6
+    version: 1.1.7
   espressif/esp_audio_codec:
     component_hash: 16e2880dbdd5a72264051f750f33a6e5a38fd25621c83e3a32a85a152d2d2643
     dependencies:
@@ -248,6 +258,7 @@ dependencies:
       type: service
     version: 9.6.1
 direct_dependencies:
+- espressif/cjson
 - espressif/esp_audio_codec
 - espressif/esp_hosted
 - espressif/esp_lcd_touch_gt911
@@ -256,6 +267,6 @@ direct_dependencies:
 - espressif/usb_host_uac
 - idf
 - lvgl/lvgl
-manifest_hash: a6608bbf9b23faaef4b8d679ee2454f12bbec01c5cb7383924fe62181c40d6fa
+manifest_hash: 8710a371ca326a849f1f7749efa4ef326553060ce650adb98afcc83a6ee0b450
 target: esp32p4
 version: 3.0.0

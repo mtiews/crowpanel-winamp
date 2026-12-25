@@ -8,6 +8,7 @@
 #include "player.h"
 #include "ui.h"
 #include "usb_audio.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +31,11 @@ static const char *TAG = "main";
 #define NVS_KEY_SD_FOLDER   "sd_folder"
 #define DEFAULT_BRIGHTNESS  100
 #define STATIONS_FILE       BOARD_SD_MOUNT_POINT "/radio.m3u"
+#define STATIONS_TMP        BOARD_SD_MOUNT_POINT "/radio.tmp"
+#define STATIONS_HEADER \
+    "#EXTM3U\n" \
+    "# Radio stations: one #EXTINF line with the name, then the stream URL.\n" \
+    "# UTF-8 text. Edit on a computer, the list is read at start-up.\n"
 #define MAX_STATIONS        200
 #define M3U_LINE_MAX        512
 
@@ -83,9 +89,7 @@ static void stations_write_template(void)
         ESP_LOGW(TAG, "cannot create %s", STATIONS_FILE);
         return;
     }
-    fputs("#EXTM3U\n"
-          "# Radio stations: one #EXTINF line with the name, then the stream URL.\n"
-          "# UTF-8 text. Edit on a computer, the list is read at start-up.\n", f);
+    fputs(STATIONS_HEADER, f);
     for (size_t i = 0; i < sizeof(s_default_stations) / sizeof(s_default_stations[0]); i++) {
         fprintf(f, "#EXTINF:-1,%s\n%s\n", s_default_stations[i].name, s_default_stations[i].url);
     }
@@ -175,6 +179,69 @@ static size_t stations_get(const ui_station_t **out)
     return sizeof(s_default_stations) / sizeof(s_default_stations[0]);
 }
 
+/* Names on one line: names from the directory must not break the format */
+static void station_name_clean(const char *name, char *out, size_t size)
+{
+    size_t n = 0;
+    for (; *name && n < size - 1; name++) {
+        out[n++] = (*name == '\r' || *name == '\n') ? ' ' : *name;
+    }
+    out[n] = '\0';
+}
+
+/* Rewrite STATIONS_FILE after editing in the UI: write a temporary file, then replace */
+static bool stations_save(const ui_station_t *list, size_t count)
+{
+    if (!s_sd_mounted) {
+        return false;
+    }
+    FILE *f = fopen(STATIONS_TMP, "w");
+    if (!f) {
+        ESP_LOGW(TAG, "cannot write %s", STATIONS_TMP);
+        return false;
+    }
+    bool ok = fputs(STATIONS_HEADER, f) >= 0;
+    char clean[128];
+    for (size_t i = 0; ok && i < count; i++) {
+        station_name_clean(list[i].name, clean, sizeof(clean));
+        ok = fprintf(f, "#EXTINF:-1,%s\n%s\n", clean, list[i].url) > 0;
+    }
+    ok = (fclose(f) == 0) && ok;
+    /* FAT cannot rename onto an existing file */
+    if (!ok || (remove(STATIONS_FILE) != 0 && errno != ENOENT) || rename(STATIONS_TMP, STATIONS_FILE) != 0) {
+        ESP_LOGE(TAG, "saving %s failed", STATIONS_FILE);
+        remove(STATIONS_TMP);
+        return false;
+    }
+    ESP_LOGI(TAG, "%u station(s) saved to %s", (unsigned)count, STATIONS_FILE);
+    return true;
+}
+
+/* Append a station found in the directory to STATIONS_FILE */
+static bool station_save(const char *name, const char *url)
+{
+    if (!s_sd_mounted) {
+        return false;
+    }
+    FILE *f = fopen(STATIONS_FILE, "a+");
+    if (!f) {
+        ESP_LOGW(TAG, "cannot write %s", STATIONS_FILE);
+        return false;
+    }
+    /* Start on a new line if the file (edited on a computer) does not end with one */
+    if (fseek(f, -1, SEEK_END) == 0 && fgetc(f) != '\n') {
+        fseek(f, 0, SEEK_END);
+        fputc('\n', f);
+    }
+    fseek(f, 0, SEEK_END);
+    char clean[128];
+    station_name_clean(name, clean, sizeof(clean));
+    const bool ok = fprintf(f, "#EXTINF:-1,%s\n%s\n", clean, url) > 0;
+    fclose(f);
+    ESP_LOGI(TAG, "station \"%s\" added to %s", clean, STATIONS_FILE);
+    return ok;
+}
+
 /* ---------- settings ---------- */
 
 /* NVS is initialized by net_init() */
@@ -262,6 +329,8 @@ void app_main(void)
         .set_brightness = set_brightness,
         .sd_folder = s_sd_folder[0] ? s_sd_folder : NULL,
         .save_sd_folder = save_sd_folder,
+        .add_station = station_save,
+        .save_stations = stations_save,
     };
 
     if (lvgl_port_lock(0)) {

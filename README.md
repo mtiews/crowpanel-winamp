@@ -22,8 +22,9 @@ Thanks to the MYND's battery the whole setup stays portable.
 
 ## Features
 
-- 📻 **Internet radio** - your own station list as a simple text file (`radio.m3u`) on the SD
-  card, MP3 and AAC/HE-AAC streams, live song titles
+- 📻 **Internet radio** - find stations by country, genre or name in the free
+  [radio-browser.info](https://www.radio-browser.info) directory, keep your favorites in your
+  own list (reorder and delete on the device), MP3 and AAC/HE-AAC streams, live song titles
 - 💾 **Music from the SD card** - browse folders, tap a track and the album plays in order
 - 📊 **Retro look** - LED-style display, 24-band spectrum analyzer, scrolling titles; an own
   design inspired by classic desktop MP3 players
@@ -72,9 +73,17 @@ Built with ESP-IDF 6.1 and LVGL 9; the UI is written in code. Roadmap and status
 
 ### Radio stations
 
-The station list is the file `radio.m3u` in the root of the SD card (extended M3U, UTF-8).
-If it is missing, the player creates it with the built-in default stations at start-up.
-Edit it on a computer; it is read at start-up.
+The RADIO tab shows your station list. Its toolbar:
+
+- **FIND** searches [radio-browser.info](https://www.radio-browser.info) (free, no account): the
+  most played stations in Germany, a genre, or a name (one word works best - the name must
+  contain the text as typed). Tap a result to play it, **ADD** puts the playing one on your
+  list. Only stations the player can play are shown (MP3/AAC, no HLS).
+- **EDIT** adds up/down/delete buttons to each row (delete needs a second tap); **DONE** saves.
+
+The list is stored as `radio.m3u` in the root of the SD card (extended M3U, UTF-8), so it can
+also be edited on a computer; it is read at start-up. If it is missing, the player creates it
+with a few default stations. Saving from the device rewrites the file (comments are dropped).
 
 ```
 #EXTM3U
@@ -129,7 +138,8 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/player` | Sources (file, HTTP/ICY), decoding, output routing, spectrum |
 | `components/usb_audio` | USB host audio output (UAC 1.0) |
 | `components/library` | SD card folder listing, natural sort order |
-| `components/ui` | LVGL player screen and settings screen |
+| `components/radio_dir` | Station search in the radio-browser.info directory (HTTPS, cJSON) |
+| `components/ui` | LVGL player screen (radio tab with search and edit mode, SD browser) and settings screen |
 | `main` | Application entry, SD card mount, station list (`radio.m3u`), settings in NVS |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |
 

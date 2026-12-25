@@ -2,6 +2,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "radio_dir.h"
 #include "ui.h"
 
 /* ---------- look ----------
@@ -41,6 +42,36 @@ typedef enum {
 void ui_settings_create(const ui_fonts_t *fonts, const ui_hooks_t *hooks, const char *sd_root);
 void ui_settings_open(ui_section_t section);    /* UI_SECTION_COUNT: the section used last */
 void ui_settings_tick(void);                    /* called from the UI timer */
+
+/* List rows shared by the tabs (ui.c) */
+lv_obj_t *ui_list_create(lv_obj_t *parent);
+lv_obj_t *ui_list_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag);  /* cb NULL: info row */
+void ui_list_highlight(lv_obj_t *list, int index);
+lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t color, int x, int y, int w, int h,
+                    lv_event_cb_t cb);
+
+/* Playback (ui.c) */
+void ui_play_station(int index);
+int ui_playing_station(void);                               /* -1: none or not in the list */
+void ui_set_playing_station(int index);                     /* the list was edited */
+void ui_play_found(int index);                              /* entry of the search results */
+void ui_found_list_changed(void);                           /* new search results replaced the old */
+
+/* RADIO tab (ui_radio.c): station list with toolbar (FIND, EDIT) */
+void ui_radio_create(lv_obj_t *tab, const ui_fonts_t *fonts, const ui_station_t *stations, size_t count,
+                     const ui_hooks_t *hooks);
+size_t ui_radio_count(void);
+const ui_station_t *ui_radio_get(size_t index);
+void ui_radio_playing(int index);                           /* highlight, -1: none */
+bool ui_has_station(const char *url);
+bool ui_add_station(const char *name, const char *url);    /* false: not saved on the SD card */
+
+/* Station search (ui_find.c), shown by FIND in the RADIO tab; results from radio-browser.info */
+void ui_find_create(lv_obj_t *tab, const ui_fonts_t *fonts);
+void ui_find_tick(void);
+size_t ui_find_count(void);
+const radio_dir_station_t *ui_find_get(size_t index);
+void ui_find_playing(int index, const radio_dir_station_t *current);   /* -1/NULL: none */
 
 /* Wi-Fi page (ui_wifi.c) */
 void ui_wifi_create(lv_obj_t *page, const lv_font_t *font_list, const lv_font_t *font_small);

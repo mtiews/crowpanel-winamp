@@ -80,6 +80,10 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 - Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
 - SD tab as folder browser (`components/library`): one folder at a time, natural sort, a tapped
   file plays the rest of its folder, last folder in NVS. Replaces the full-card scan at start-up
+- RADIO tab toolbar: FIND searches radio-browser.info (`components/radio_dir`: top DE, genre, name;
+  MP3/AAC only, no HLS; plays are reported back as clicks), ADD appends to `radio.m3u`; EDIT
+  reorders/deletes, DONE rewrites `radio.m3u` (temp file, then replace). Name search is a plain
+  substring match. Note: `url_resolved` can carry session tokens (streamabc) that may expire
 - Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
 - Settings screen (gear button, or tap the Wi-Fi icon), kept off the player screen: menu left,
   page right. Sections: Wi-Fi, Display (brightness, stored in NVS `app`), About (firmware,
@@ -109,9 +113,12 @@ only the test output until then.
   reconnects. USB host and its interrupt now run on core 1, away from the display on core 0;
   under test. A UI stall watchdog in `main.c` logs task states, plus a diagnostics line every 10 s
 - Issue: the MYND link drops every few minutes (root port reset), possibly power related
-- Fixed: with SD playback the MYND's own volume fell to 0 now and then. The USB stream was
-  stopped and restarted per track, each time with mute/volume requests. Now volume/mute are sent
-  once per connection and the stream stays open between tracks (stopped after 5 s idle)
+- Fixed: the MYND's own volume (the one in its app) fell to 0 now and then. Trigger: stopping and
+  restarting the USB stream (alt setting 0 -> 1), which happened per track and on 44.1/48 kHz
+  changes. Now the stream is started once per connection and never stopped (no data = no
+  packets), rate changes only retune the resampler, volume/mute are sent once. The app volume is
+  a separate stage: the USB volume stays at 0 dB whatever the app does, so it cannot be read or
+  restored from the panel
 
 **Option B: Bluetooth via extra ESP32**
 

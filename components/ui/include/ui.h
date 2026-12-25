@@ -25,10 +25,12 @@ typedef struct {
     void (*set_brightness)(uint8_t percent, bool persist);  /* persist: user let go */
     const char *sd_folder;                              /* folder to open first, NULL: root */
     void (*save_sd_folder)(const char *path);           /* browser changed folder; may be NULL */
+    bool (*add_station)(const char *name, const char *url); /* save a found station; may be NULL */
+    bool (*save_stations)(const ui_station_t *list, size_t count);  /* list edited; may be NULL */
 } ui_hooks_t;
 
 /**
- * @brief Build the UI. Call with the LVGL lock held. The station list must stay valid.
+ * @brief Build the UI. Call with the LVGL lock held. The station list is copied.
  *
  * @param sd_root  mount point of the SD card, NULL when there is no card
  * @param hooks    device functions (copied)

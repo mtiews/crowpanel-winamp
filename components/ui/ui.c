@@ -16,13 +16,11 @@
 #define PEAK_HOLD       20          /* frames */
 #define PEAK_FALL       0.015f
 
-typedef enum { MODE_RADIO, MODE_SD } ui_mode_t;
+typedef enum { MODE_RADIO, MODE_SD, MODE_FIND } ui_mode_t;
 
 #define ROW_UP          (-1)        /* list tag of the ".." row */
 #define PATH_MAX_LEN    300
 
-static const ui_station_t *s_stations;
-static size_t s_station_count;
 static const char *s_sd_root;       /* NULL: no SD card */
 static ui_hooks_t s_hooks;
 
@@ -32,13 +30,16 @@ static library_dir_t s_queue;
 static int s_track = -1;            /* playing entry in s_queue */
 
 static ui_mode_t s_mode = MODE_RADIO;
-static int s_index = -1;            /* playing radio station */
+static int s_index = -1;            /* playing radio station, -1 if it was deleted */
+static char s_radio_name[96];       /* its name (the list can be edited meanwhile) */
+static int s_found = -1;            /* playing entry of the search results, -1 after a new search */
+static radio_dir_station_t s_found_st;  /* the playing found station (results may be replaced) */
 static volatile bool s_track_finished;
 static volatile bool s_track_error;
 
 static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spectrum;
 static lv_obj_t *s_vol_label, *s_wifi_icon;
-static lv_obj_t *s_radio_list, *s_sd_list;
+static lv_obj_t *s_sd_list;
 
 /* VT323 (SIL OFL 1.1, see fonts/VT323-OFL.txt), embedded and rendered by TinyTTF */
 extern const uint8_t vt323_ttf_start[] asm("_binary_VT323_Regular_ttf_start");
@@ -147,7 +148,7 @@ static void track_folder(const char *path, char *out, size_t out_size)
 
 /* ---------- playback control ---------- */
 
-static void highlight(lv_obj_t *list, int index)
+void ui_list_highlight(lv_obj_t *list, int index)
 {
     const uint32_t n = lv_obj_get_child_count(list);
     for (uint32_t i = 0; i < n; i++) {
@@ -178,26 +179,64 @@ static int playing_row(void)
 
 static void update_highlight(void)
 {
-    highlight(s_radio_list, s_mode == MODE_RADIO ? s_index : -1);
-    highlight(s_sd_list, playing_row());
+    ui_radio_playing(s_mode == MODE_RADIO ? s_index : -1);
+    ui_list_highlight(s_sd_list, playing_row());
+    ui_find_playing(s_mode == MODE_FIND ? s_found : -1, s_mode == MODE_FIND ? &s_found_st : NULL);
 }
 
-static void play_station(int index)
+void ui_play_found(int index)
 {
-    if (s_station_count == 0) {
+    const int count = (int)ui_find_count();
+    if (count == 0) {
         return;
     }
     if (index < 0) {
-        index = (int)s_station_count - 1;
-    } else if (index >= (int)s_station_count) {
+        index = count - 1;
+    } else if (index >= count) {
         index = 0;
     }
-    s_mode = MODE_RADIO;
-    s_index = index;
+    const radio_dir_station_t *st = ui_find_get(index);
+    s_mode = MODE_FIND;
+    s_found = index;
+    s_found_st = *st;
     s_track_finished = false;
     s_track_error = false;
-    player_play(s_stations[index].url);
+    player_play(st->url);
+    radio_dir_count_click(st->uuid);    /* radio-browser asks clients to report plays */
     update_highlight();
+}
+
+void ui_play_station(int index)
+{
+    const int count = (int)ui_radio_count();
+    if (count == 0) {
+        return;
+    }
+    if (index < 0) {
+        index = count - 1;
+    } else if (index >= count) {
+        index = 0;
+    }
+    const ui_station_t *st = ui_radio_get(index);
+    s_mode = MODE_RADIO;
+    s_index = index;
+    strlcpy(s_radio_name, st->name, sizeof(s_radio_name));
+    s_track_finished = false;
+    s_track_error = false;
+    player_play(st->url);
+    update_highlight();
+}
+
+int ui_playing_station(void)
+{
+    return s_mode == MODE_RADIO ? s_index : -1;
+}
+
+void ui_set_playing_station(int index)
+{
+    if (s_mode == MODE_RADIO) {
+        s_index = index;
+    }
 }
 
 /* Play file entry @p index of the queue folder; outside the files wrap or stop */
@@ -223,18 +262,21 @@ static void play_track(int index, bool wrap)
     update_highlight();
 }
 
+void ui_found_list_changed(void)
+{
+    s_found = -1;   /* the playing station keeps playing; prev/next start in the new list */
+    update_highlight();
+}
+
 static void play_current(void)
 {
     if (s_mode == MODE_RADIO) {
-        play_station(s_index < 0 ? 0 : s_index);
+        ui_play_station(s_index < 0 ? 0 : s_index);
+    } else if (s_mode == MODE_FIND) {
+        ui_play_found(s_found < 0 ? 0 : s_found);
     } else if (s_queue.path) {
         play_track(s_track < 0 ? (int)s_queue.dir_count : s_track, true);
     }
-}
-
-static void on_station_click(lv_event_t *e)
-{
-    play_station((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 static void on_play(lv_event_t *e)
@@ -261,7 +303,9 @@ static void on_stop(lv_event_t *e)
 static void on_prev(lv_event_t *e)
 {
     if (s_mode == MODE_RADIO) {
-        play_station(s_index - 1);
+        ui_play_station(s_index - 1);
+    } else if (s_mode == MODE_FIND) {
+        ui_play_found(s_found - 1);
     } else {
         play_track(s_track - 1, true);
     }
@@ -270,7 +314,9 @@ static void on_prev(lv_event_t *e)
 static void on_next(lv_event_t *e)
 {
     if (s_mode == MODE_RADIO) {
-        play_station(s_index + 1);
+        ui_play_station(s_index + 1);
+    } else if (s_mode == MODE_FIND) {
+        ui_play_found(s_found + 1);
     } else {
         play_track(s_track + 1, true);
     }
@@ -432,14 +478,16 @@ static void ui_tick(lv_timer_t *t)
 
     /* Title and subtitle */
     char title[128] = "", sub[128] = "";
-    const bool have_item = s_mode == MODE_RADIO ? s_index >= 0 : s_track >= 0;
+    const bool have_item = s_mode == MODE_RADIO ? s_radio_name[0] != '\0' :
+                           s_mode == MODE_FIND ? s_found_st.name[0] != '\0' : s_track >= 0;
     if (have_item && st.state != PLAYER_STATE_IDLE) {
-        if (s_mode == MODE_RADIO) {
+        if (s_mode != MODE_SD) {
+            const char *name = s_mode == MODE_RADIO ? s_radio_name : s_found_st.name;
             char station[96];
             player_get_meta(station, sizeof(station), title, sizeof(title));
-            strlcpy(sub, s_stations[s_index].name, sizeof(sub));
+            strlcpy(sub, name, sizeof(sub));
             if (title[0] == '\0' || strcmp(title, station) == 0) {
-                strlcpy(title, station[0] ? station : s_stations[s_index].name, sizeof(title));
+                strlcpy(title, station[0] ? station : name, sizeof(title));
             }
         } else {
             char path[PATH_MAX_LEN];
@@ -459,6 +507,7 @@ static void ui_tick(lv_timer_t *t)
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
     wifi_icon_update();
+    ui_find_tick();
     ui_settings_tick();
 }
 
@@ -482,6 +531,32 @@ static lv_obj_t *transport_button(lv_obj_t *parent, const char *symbol, int x, i
     lv_label_set_text(lbl, symbol);
     lv_obj_center(lbl);
     lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
+    return btn;
+}
+
+/* Text button in the panel style */
+lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t color, int x, int y, int w, int h,
+                    lv_event_cb_t cb)
+{
+    lv_obj_t *btn = lv_button_create(parent);
+    lv_obj_set_pos(btn, x, y);
+    lv_obj_set_size(btn, w, h);
+    lv_obj_set_style_bg_color(btn, COL_PANEL_HI, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(btn, COL_ACCENT, LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(btn, color, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_radius(btn, 3, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_pad_all(btn, 0, 0);
+    lv_obj_t *lbl = lv_label_create(btn);
+    lv_obj_set_style_text_font(lbl, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_color(lbl, color, 0);
+    lv_label_set_text(lbl, text);
+    lv_obj_center(lbl);
+    if (cb) {
+        lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, NULL);
+    }
     return btn;
 }
 
@@ -529,8 +604,13 @@ static lv_obj_t *playlist_create(lv_obj_t *tab)
     return list;
 }
 
+lv_obj_t *ui_list_create(lv_obj_t *parent)
+{
+    return playlist_create(parent);
+}
+
 /* A row is a single clickable label: half the objects of button + label. cb NULL: info row */
-static lv_obj_t *playlist_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag)
+lv_obj_t *ui_list_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag)
 {
     lv_obj_t *row = lv_label_create(list);
     lv_obj_add_style(row, &s_row_style, 0);
@@ -564,7 +644,7 @@ static bool browse_open(const char *path, const char *select)
         const char *name = strrchr(s_browse.path, '/') + 1;
         char text[160];
         snprintf(text, sizeof(text), LV_SYMBOL_LEFT "  %s", name);
-        lv_obj_add_style(playlist_add(s_sd_list, text, on_sd_click, ROW_UP), &s_row_folder, 0);
+        lv_obj_add_style(ui_list_add(s_sd_list, text, on_sd_click, ROW_UP), &s_row_folder, 0);
     }
     lv_obj_t *selected = NULL;
     char text[160];
@@ -572,18 +652,18 @@ static bool browse_open(const char *path, const char *select)
         lv_obj_t *row;
         if (i < s_browse.dir_count) {
             snprintf(text, sizeof(text), LV_SYMBOL_DIRECTORY "  %s", s_browse.names[i]);
-            row = playlist_add(s_sd_list, text, on_sd_click, (intptr_t)i);
+            row = ui_list_add(s_sd_list, text, on_sd_click, (intptr_t)i);
             lv_obj_add_style(row, &s_row_folder, 0);
         } else {
             track_name(s_browse.names[i], text, sizeof(text));
-            row = playlist_add(s_sd_list, text, on_sd_click, (intptr_t)i);
+            row = ui_list_add(s_sd_list, text, on_sd_click, (intptr_t)i);
         }
         if (select && strcmp(s_browse.names[i], select) == 0) {
             selected = row;
         }
     }
     if (s_browse.count == 0) {
-        playlist_add(s_sd_list, "(no music here)", NULL, 0);
+        ui_list_add(s_sd_list, "(no music here)", NULL, 0);
     }
     lv_obj_update_layout(s_sd_list);
     lv_obj_scroll_to_y(s_sd_list, 0, LV_ANIM_OFF);
@@ -656,7 +736,7 @@ static void on_sd_click(lv_event_t *e)
 static void browse_init(void)
 {
     if (!s_sd_root) {
-        playlist_add(s_sd_list, "NO SD CARD", NULL, 0);
+        ui_list_add(s_sd_list, "NO SD CARD", NULL, 0);
         return;
     }
     const char *start = s_hooks.sd_folder;
@@ -665,7 +745,7 @@ static void browse_init(void)
                        (start[root_len] == '\0' || start[root_len] == '/');
     if (!valid || !browse_open(start, NULL)) {
         if (!browse_open(s_sd_root, NULL)) {
-            playlist_add(s_sd_list, "SD CARD UNREADABLE", NULL, 0);
+            ui_list_add(s_sd_list, "SD CARD UNREADABLE", NULL, 0);
         }
     }
 }
@@ -673,8 +753,6 @@ static void browse_init(void)
 void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_count,
              const char *sd_root, const ui_hooks_t *hooks)
 {
-    s_stations = stations;
-    s_station_count = station_count;
     s_sd_root = sd_root;
     if (hooks) {
         s_hooks = *hooks;
@@ -770,7 +848,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_set_style_text_font(bar, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(bar, COL_TEXT, 0);
 
-    s_radio_list = playlist_create(lv_tabview_add_tab(tv, "RADIO"));
+    lv_obj_t *radio_tab = lv_tabview_add_tab(tv, LV_SYMBOL_AUDIO " RADIO");
     s_sd_list = playlist_create(lv_tabview_add_tab(tv, LV_SYMBOL_SD_CARD " SD"));
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
@@ -781,15 +859,13 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
         lv_obj_set_style_border_color(tab_btn, COL_ACCENT, LV_STATE_CHECKED);
     }
 
-    for (size_t i = 0; i < station_count; i++) {
-        playlist_add(s_radio_list, stations[i].name, on_station_click, (intptr_t)i);
-    }
+    const ui_fonts_t fonts = { .small = s_font_small, .list = s_font_list, .title = s_font_title };
+    ui_radio_create(radio_tab, &fonts, stations, station_count, &s_hooks);
     browse_init();
     if (s_mode == MODE_SD) {
         lv_tabview_set_active(tv, 1, LV_ANIM_OFF);
     }
 
-    const ui_fonts_t fonts = { .small = s_font_small, .list = s_font_list, .title = s_font_title };
     ui_settings_create(&fonts, hooks, sd_root);
 
     lv_timer_create(ui_tick, UI_PERIOD_MS, NULL);

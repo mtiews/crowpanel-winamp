@@ -281,6 +281,14 @@ esp_err_t usb_audio_start(uint32_t sample_rate_hz)
     esp_err_t err = ESP_OK;
     if (!s_dev) {
         err = ESP_ERR_INVALID_STATE;
+    } else if (s_streaming && sample_rate_hz != s_src_rate && pick_rate(sample_rate_hz) == s_dev_rate) {
+        /* Same device rate: only the resampler changes. Restarting the stream (suspend/resume)
+         * made the Teufel MYND drop its own volume to 0 now and then. */
+        s_src_rate = sample_rate_hz;
+        s_step_q16 = (uint32_t)(((uint64_t)sample_rate_hz << 16) / s_dev_rate);
+        s_pos_q16 = 0;
+        s_prev[0] = s_prev[1] = 0;
+        ESP_LOGI(TAG, "resampling %lu Hz -> %lu Hz", (unsigned long)sample_rate_hz, (unsigned long)s_dev_rate);
     } else if (!s_streaming || sample_rate_hz != s_src_rate) {
         if (s_streaming) {
             uac_host_device_stop(s_dev);

@@ -1,4 +1,5 @@
-description: USB audio output - plays to a USB speaker / sound card (UAC host)
+description: USB audio output - plays to a USB speaker / sound card (UAC host), reads its media keys (HID)
 dependencies:
   idf: ">=6.0"
   espressif/usb_host_uac: "^1.5.1"
+  espressif/usb_host_hid: "~1.2.1"

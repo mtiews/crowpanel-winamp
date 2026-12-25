@@ -29,7 +29,8 @@ Thanks to the MYND's battery the whole setup stays portable.
 - 📊 **Retro look** - LED-style display, 24-band spectrum analyzer, scrolling titles; an own
   design inspired by classic desktop MP3 players
 - 🔊 **Plug and play audio** - sound goes to the USB speaker as soon as it is connected, and back
-  to the board's own speaker output when it is removed
+  to the board's own speaker output when it is removed; the speaker's volume and play/pause
+  buttons control the player
 - 📶 **Wi-Fi set up on the device** - network scan, on-screen keyboard, several known networks
 - ⚙️ **Settings** - display brightness, device info (firmware, network, audio output, SD card)
 
@@ -115,6 +116,10 @@ The board supplies no 5 V on that port: the device must power the connection its
 does) or use an OTG adapter with power input. Hubs only work for High-Speed devices.
 Sound switches to the USB speaker when it is plugged in and back to the board's speakers when
 it is removed. Settings > About shows the current output.
+
+Media keys on the speaker (USB HID consumer control, e.g. the MYND's buttons) are handled too:
+volume up/down (repeats while held), mute, play/pause, next, previous, stop. They change the
+panel's volume, not the speaker's own volume stage (the one in the MYND app).
 
 ## Build
 

@@ -119,6 +119,9 @@ only the test output until then.
   packets), rate changes only retune the resampler, volume/mute are sent once. The app volume is
   a separate stage: the USB volume stays at 0 dB whatever the app does, so it cannot be read or
   restored from the panel
+- Done: the MYND's buttons work while the panel plays. In USB mode they only send HID consumer
+  control reports (volume up/down, play/pause), handled via `usb_host_hid` in
+  `components/usb_audio/usb_keys.c`. They change the panel volume; the app volume stays as is
 
 **Option B: Bluetooth via extra ESP32**
 

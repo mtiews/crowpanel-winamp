@@ -8,6 +8,8 @@
 #include <string.h>
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 
 #define SPEC_BANDS      24
 #define SPEC_SEGMENTS   18
@@ -38,7 +40,7 @@ static volatile bool s_track_finished;
 static volatile bool s_track_error;
 
 static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spectrum;
-static lv_obj_t *s_vol_label, *s_wifi_icon;
+static lv_obj_t *s_vol_label, *s_vol_slider, *s_wifi_icon;
 static lv_obj_t *s_sd_list;
 
 /* VT323 (SIL OFL 1.1, see fonts/VT323-OFL.txt), embedded and rendered by TinyTTF */
@@ -322,6 +324,101 @@ static void on_next(lv_event_t *e)
     }
 }
 
+/* ---------- hardware keys ---------- */
+
+#define KEY_VOLUME_STEP     4       /* slider steps per press (0.4 dB each) */
+#define KEY_REPEAT_DELAY_MS 400
+#define KEY_REPEAT_MS       120
+
+typedef struct {
+    ui_key_t key;
+    bool pressed;
+} key_msg_t;
+
+static QueueHandle_t s_keys;
+static int s_vol_held;              /* +1/-1 while a volume key is held */
+static uint32_t s_vol_next_tick;
+static uint8_t s_unmute_volume;     /* volume before MUTE, 0 if not muted */
+
+void ui_key_event(ui_key_t key, bool pressed)
+{
+    if (s_keys) {
+        const key_msg_t msg = { key, pressed };
+        xQueueSend(s_keys, &msg, 0);
+    }
+}
+
+static void volume_set(int v)
+{
+    v = v < 0 ? 0 : (v > 100 ? 100 : v);
+    lv_slider_set_value(s_vol_slider, v, LV_ANIM_OFF);
+    player_set_volume((uint8_t)v);
+    lv_label_set_text_fmt(s_vol_label, "%d%%", v);
+}
+
+static void key_handle(const key_msg_t *m)
+{
+    if (m->key == UI_KEY_VOLUME_UP || m->key == UI_KEY_VOLUME_DOWN) {
+        const int dir = m->key == UI_KEY_VOLUME_UP ? 1 : -1;
+        if (m->pressed) {
+            s_unmute_volume = 0;
+            volume_set(player_get_volume() + dir * KEY_VOLUME_STEP);
+            s_vol_held = dir;
+            s_vol_next_tick = lv_tick_get() + KEY_REPEAT_DELAY_MS;
+        } else if (s_vol_held == dir) {
+            s_vol_held = 0;
+        }
+        return;
+    }
+    if (!m->pressed) {
+        return;
+    }
+    switch (m->key) {
+    case UI_KEY_MUTE:
+        if (s_unmute_volume) {
+            volume_set(s_unmute_volume);
+            s_unmute_volume = 0;
+        } else if (player_get_volume() > 0) {
+            s_unmute_volume = player_get_volume();
+            volume_set(0);
+        }
+        break;
+    case UI_KEY_PLAY_PAUSE: {
+        player_status_t st;
+        player_get_status(&st);
+        if (st.state == PLAYER_STATE_IDLE) {
+            play_current();
+        } else {
+            player_toggle_pause();
+        }
+        break;
+    }
+    case UI_KEY_NEXT:
+        on_next(NULL);
+        break;
+    case UI_KEY_PREV:
+        on_prev(NULL);
+        break;
+    case UI_KEY_STOP:
+        player_stop();
+        break;
+    default:
+        break;
+    }
+}
+
+static void keys_tick(void)
+{
+    key_msg_t m;
+    while (s_keys && xQueueReceive(s_keys, &m, 0) == pdPASS) {
+        key_handle(&m);
+    }
+    if (s_vol_held && (int32_t)(lv_tick_get() - s_vol_next_tick) >= 0) {
+        volume_set(player_get_volume() + s_vol_held * KEY_VOLUME_STEP);
+        s_vol_next_tick = lv_tick_get() + KEY_REPEAT_MS;
+    }
+}
+
 static void on_volume(lv_event_t *e)
 {
     const int v = lv_slider_get_value(lv_event_get_target(e));
@@ -507,6 +604,7 @@ static void ui_tick(lv_timer_t *t)
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
     wifi_icon_update();
+    keys_tick();
     ui_find_tick();
     ui_settings_tick();
 }
@@ -761,6 +859,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
         s_mode = MODE_SD;
     }
 
+    s_keys = xQueueCreate(8, sizeof(key_msg_t));
     fonts_init();
     list_styles_init();
     lv_display_set_theme(disp, lv_theme_default_init(disp, COL_ACCENT, COL_LCD_ON, true, &lv_font_montserrat_20));
@@ -812,7 +911,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_label_set_text(vol_icon, LV_SYMBOL_VOLUME_MAX);
     lv_obj_set_pos(vol_icon, 12, 88);
 
-    lv_obj_t *vol = lv_slider_create(ctrl);
+    lv_obj_t *vol = s_vol_slider = lv_slider_create(ctrl);
     lv_obj_set_pos(vol, 62, 98);
     lv_obj_set_size(vol, 200, 14);
     lv_slider_set_range(vol, 0, 100);

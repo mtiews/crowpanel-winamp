@@ -1,4 +1,5 @@
 #include "usb_audio.h"
+#include "usb_keys.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -249,6 +250,9 @@ esp_err_t usb_audio_init(void)
     ESP_RETURN_ON_FALSE(xTaskCreatePinnedToCore(event_task, "usb_audio", 4096, NULL, TASK_PRIORITY - 1, NULL,
                                                 USB_CORE) == pdPASS,
                         ESP_ERR_NO_MEM, TAG, "task create failed");
+    if (usb_keys_init(USB_CORE, TASK_PRIORITY) != ESP_OK) {
+        ESP_LOGW(TAG, "speaker media keys not available");
+    }
     ESP_LOGI(TAG, "USB host ready, waiting for a speaker");
     return ESP_OK;
 }

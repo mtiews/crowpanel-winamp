@@ -50,6 +50,22 @@ esp_err_t usb_audio_write(const int16_t *frames, size_t frame_count, uint32_t ti
  */
 void usb_audio_stop(void);
 
+/* Media keys on the speaker (sent as HID consumer control, e.g. by the Teufel MYND) */
+typedef enum {
+    USB_AUDIO_KEY_VOLUME_UP,
+    USB_AUDIO_KEY_VOLUME_DOWN,
+    USB_AUDIO_KEY_MUTE,
+    USB_AUDIO_KEY_PLAY_PAUSE,
+    USB_AUDIO_KEY_NEXT,
+    USB_AUDIO_KEY_PREV,
+    USB_AUDIO_KEY_STOP,
+} usb_audio_key_t;
+
+/** Called from a USB task on key press and release - keep it short. */
+typedef void (*usb_audio_key_cb_t)(usb_audio_key_t key, bool pressed, void *ctx);
+
+void usb_audio_set_key_callback(usb_audio_key_cb_t cb, void *ctx);
+
 #ifdef __cplusplus
 }
 #endif

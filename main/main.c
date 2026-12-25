@@ -267,6 +267,23 @@ static void set_brightness(uint8_t percent, bool persist)
     }
 }
 
+/* Media keys of the USB speaker drive the player UI */
+static void on_usb_key(usb_audio_key_t key, bool pressed, void *ctx)
+{
+    static const ui_key_t map[] = {
+        [USB_AUDIO_KEY_VOLUME_UP] = UI_KEY_VOLUME_UP,
+        [USB_AUDIO_KEY_VOLUME_DOWN] = UI_KEY_VOLUME_DOWN,
+        [USB_AUDIO_KEY_MUTE] = UI_KEY_MUTE,
+        [USB_AUDIO_KEY_PLAY_PAUSE] = UI_KEY_PLAY_PAUSE,
+        [USB_AUDIO_KEY_NEXT] = UI_KEY_NEXT,
+        [USB_AUDIO_KEY_PREV] = UI_KEY_PREV,
+        [USB_AUDIO_KEY_STOP] = UI_KEY_STOP,
+    };
+    if ((size_t)key < sizeof(map) / sizeof(map[0])) {
+        ui_key_event(map[key], pressed);
+    }
+}
+
 /* ---------- diagnostics ---------- */
 
 #define UI_STALL_US     (3 * 1000 * 1000)
@@ -337,6 +354,7 @@ void app_main(void)
         ui_init(disp, stations, station_count, s_sd_mounted ? BOARD_SD_MOUNT_POINT : NULL, &hooks);
         lvgl_port_unlock();
     }
+    usb_audio_set_key_callback(on_usb_key, NULL);
     /* Light up after the first frame has been rendered */
     vTaskDelay(pdMS_TO_TICKS(100));
     ESP_ERROR_CHECK(board_set_backlight(hooks.brightness));

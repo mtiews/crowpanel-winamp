@@ -43,6 +43,23 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
  */
 int64_t ui_last_refresh_us(void);
 
+/* Hardware keys, e.g. the media keys of a USB speaker */
+typedef enum {
+    UI_KEY_VOLUME_UP,
+    UI_KEY_VOLUME_DOWN,
+    UI_KEY_MUTE,
+    UI_KEY_PLAY_PAUSE,
+    UI_KEY_NEXT,
+    UI_KEY_PREV,
+    UI_KEY_STOP,
+} ui_key_t;
+
+/**
+ * @brief Key pressed or released. Safe to call from any task (queued, handled by the UI timer).
+ *        Volume keys repeat while held.
+ */
+void ui_key_event(ui_key_t key, bool pressed);
+
 /**
  * @brief Player event callback; pass it to player_init(). Safe to call from the player task.
  */

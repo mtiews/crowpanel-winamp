@@ -1,0 +1,3 @@
+description: Podcast directory, RSS feeds and subscriptions
+dependencies:
+  espressif/cjson: "^1.7.19"

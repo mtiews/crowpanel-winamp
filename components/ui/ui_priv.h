@@ -48,6 +48,17 @@ lv_obj_t *ui_list_create(lv_obj_t *parent);
 lv_obj_t *ui_list_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag);  /* cb NULL: info row */
 void ui_list_highlight(lv_obj_t *list, int index);
 void ui_set_fullscreen_delay(uint8_t seconds);              /* 0: off */
+
+/* Full screen text input with keyboard (ui_find.c); @p cb gets the text after the dialog closed */
+typedef void (*ui_text_cb_t)(const char *text);
+void ui_text_input(const char *title, const char *placeholder, ui_text_cb_t cb);
+
+/* PODCAST tab (ui_podcast.c) */
+void ui_podcast_create(lv_obj_t *tab, const ui_fonts_t *fonts, const char *sd_root);
+void ui_podcast_tick(void);
+void ui_podcast_step(int delta);                            /* prev/next episode, 0: replay */
+void ui_podcast_playing(bool active);                       /* highlight the playing episode */
+void ui_play_podcast(const char *url, const char *title, const char *podcast);   /* ui.c */
 lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t color, int x, int y, int w, int h,
                     lv_event_cb_t cb);
 

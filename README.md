@@ -25,6 +25,8 @@ Thanks to the MYND's battery the whole setup stays portable.
 - 📻 **Internet radio** - find stations by country, genre or name in the free
   [radio-browser.info](https://www.radio-browser.info) directory, keep your favorites in your
   own list (reorder and delete on the device), MP3 and AAC/HE-AAC streams, live song titles
+- 🎙️ **Podcasts** - top charts and search (Apple's podcast directory, no account), subscriptions
+  stored as OPML on the SD card (import/export with podcast apps), newest 100 episodes per podcast
 - 💾 **Music from the SD card** - browse folders, tap a track and the album plays in order
 - 📊 **Retro look** - LED-style display, 24-band spectrum analyzer, scrolling titles; an own
   design inspired by classic desktop MP3 players; full screen display and spectrum after a
@@ -102,6 +104,20 @@ http://st01.sslstream.dlf.de/dlf/01/high/aac/stream.aac
   use the direct stream URL (open the playlist link in a text editor or VLC to find it)
 - No valid station in the file: the built-in defaults are used, the file is left unchanged
 
+### Podcasts
+
+The PODCAST tab shows your subscriptions, with the same toolbar as the RADIO tab:
+
+- **FIND**: **TOP DE** (Apple's German podcast charts) or **SEARCH** by name or author, via
+  Apple's free iTunes Search API (no account, about 20 requests per minute)
+- Tapping a podcast loads its newest 100 episodes (date and title); tapping an episode plays it.
+  **ADD** subscribes. Prev/next move to the newer/older episode; playback stops at the end of one
+- **EDIT**: reorder and delete subscriptions, **DONE** saves
+
+Subscriptions are stored in `podcasts.opml` in the root of the SD card - the format podcast apps
+import and export, so a list from a phone app can be copied over. Limits: MP3 and AAC episodes only
+(no M4A), no seeking and no resume yet.
+
 ### Music from the SD card
 
 The SD tab is a folder browser: sub-folders first (amber), then the audio files (MP3, AAC, M4A,
@@ -144,8 +160,9 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/player` | Sources (file, HTTP/ICY), decoding, output routing, spectrum |
 | `components/usb_audio` | USB host audio output (UAC 1.0) |
 | `components/library` | SD card folder listing, natural sort order |
+| `components/podcast` | Podcast directory (iTunes Search API, charts), streaming RSS parser, OPML subscriptions |
 | `components/radio_dir` | Station search in the radio-browser.info directory (HTTPS, cJSON) |
-| `components/ui` | LVGL player screen (radio tab with search and edit mode, SD browser) and settings screen |
+| `components/ui` | LVGL player screen (radio and podcast tabs with search and edit mode, SD browser) and settings screen |
 | `main` | Application entry, SD card mount, station list (`radio.m3u`), settings in NVS |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |
 

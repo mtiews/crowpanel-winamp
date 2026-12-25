@@ -17,9 +17,15 @@
 #define SPEC_FALL       0.035f      /* bar fall per frame */
 #define PEAK_HOLD       20          /* frames */
 #define PEAK_FALL       0.015f
+#define COL_W           391         /* left column; the tabs get the other half */
+#define BTN_W           58          /* transport buttons + settings */
+#define BTN_STEP        62
+#define TAB_RADIO       0
+#define TAB_PODCAST     1
+#define TAB_SD          2
 #define FS_EXIT_MS      2000        /* full screen: not playing this long -> normal view */
 
-typedef enum { MODE_RADIO, MODE_SD, MODE_FIND } ui_mode_t;
+typedef enum { MODE_RADIO, MODE_SD, MODE_FIND, MODE_PODCAST } ui_mode_t;
 
 #define ROW_UP          (-1)        /* list tag of the ".." row */
 #define PATH_MAX_LEN    300
@@ -37,6 +43,8 @@ static int s_index = -1;            /* playing radio station, -1 if it was delet
 static char s_radio_name[96];       /* its name (the list can be edited meanwhile) */
 static int s_found = -1;            /* playing entry of the search results, -1 after a new search */
 static radio_dir_station_t s_found_st;  /* the playing found station (results may be replaced) */
+static char s_episode[128];         /* playing podcast episode */
+static char s_podcast[96];          /* and its podcast */
 static volatile bool s_track_finished;
 static volatile bool s_track_error;
 
@@ -195,6 +203,18 @@ static void update_highlight(void)
     ui_radio_playing(s_mode == MODE_RADIO ? s_index : -1);
     ui_list_highlight(s_sd_list, playing_row());
     ui_find_playing(s_mode == MODE_FIND ? s_found : -1, s_mode == MODE_FIND ? &s_found_st : NULL);
+    ui_podcast_playing(s_mode == MODE_PODCAST);
+}
+
+void ui_play_podcast(const char *url, const char *title, const char *podcast)
+{
+    s_mode = MODE_PODCAST;
+    strlcpy(s_episode, title, sizeof(s_episode));
+    strlcpy(s_podcast, podcast, sizeof(s_podcast));
+    s_track_finished = false;
+    s_track_error = false;
+    player_play(url);
+    update_highlight();
 }
 
 void ui_play_found(int index)
@@ -287,6 +307,8 @@ static void play_current(void)
         ui_play_station(s_index < 0 ? 0 : s_index);
     } else if (s_mode == MODE_FIND) {
         ui_play_found(s_found < 0 ? 0 : s_found);
+    } else if (s_mode == MODE_PODCAST) {
+        ui_podcast_step(0);
     } else if (s_queue.path) {
         play_track(s_track < 0 ? (int)s_queue.dir_count : s_track, true);
     }
@@ -319,6 +341,8 @@ static void on_prev(lv_event_t *e)
         ui_play_station(s_index - 1);
     } else if (s_mode == MODE_FIND) {
         ui_play_found(s_found - 1);
+    } else if (s_mode == MODE_PODCAST) {
+        ui_podcast_step(-1);   /* newer */
     } else {
         play_track(s_track - 1, true);
     }
@@ -330,6 +354,8 @@ static void on_next(lv_event_t *e)
         ui_play_station(s_index + 1);
     } else if (s_mode == MODE_FIND) {
         ui_play_found(s_found + 1);
+    } else if (s_mode == MODE_PODCAST) {
+        ui_podcast_step(1);    /* older */
     } else {
         play_track(s_track + 1, true);
     }
@@ -680,9 +706,13 @@ static void ui_tick(lv_timer_t *t)
     /* Title and subtitle */
     char title[128] = "", sub[128] = "";
     const bool have_item = s_mode == MODE_RADIO ? s_radio_name[0] != '\0' :
-                           s_mode == MODE_FIND ? s_found_st.name[0] != '\0' : s_track >= 0;
+                           s_mode == MODE_FIND ? s_found_st.name[0] != '\0' :
+                           s_mode == MODE_PODCAST ? s_episode[0] != '\0' : s_track >= 0;
     if (have_item && st.state != PLAYER_STATE_IDLE) {
-        if (s_mode != MODE_SD) {
+        if (s_mode == MODE_PODCAST) {
+            strlcpy(title, s_episode, sizeof(title));
+            strlcpy(sub, s_podcast, sizeof(sub));
+        } else if (s_mode != MODE_SD) {
             const char *name = s_mode == MODE_RADIO ? s_radio_name : s_found_st.name;
             char station[96];
             player_get_meta(station, sizeof(station), title, sizeof(title));
@@ -708,16 +738,78 @@ static void ui_tick(lv_timer_t *t)
     wifi_icon_update();
     keys_tick();
     ui_find_tick();
+    ui_podcast_tick();
     ui_settings_tick();
 }
 
 /* ---------- build ---------- */
 
+/* Microphone icon for the PODCAST tab (the symbol font has none), drawn as an alpha mask */
+#define MIC_W   14
+#define MIC_H   20
+static const char *const s_mic_rows[MIC_H] = {
+    "....######....",
+    "...########...",
+    "...########...",
+    "...########...",
+    "...########...",
+    "...########...",
+    "...########...",
+    "...########...",
+    "...########...",
+    "##.########.##",
+    "##.########.##",
+    "##..######..##",
+    ".##........##.",
+    "..##########..",
+    "....######....",
+    "......##......",
+    "......##......",
+    "......##......",
+    "...########...",
+    "...########...",
+};
+static uint8_t s_mic_alpha[MIC_W * MIC_H];
+static lv_image_dsc_t s_mic_img;
+static lv_obj_t *s_mic;
+
+static void on_tab_changed(lv_event_t *e)
+{
+    lv_obj_t *tv = lv_event_get_current_target(e);
+    lv_obj_set_style_image_recolor(s_mic, lv_tabview_get_tab_active(tv) == TAB_PODCAST ? COL_ACCENT : COL_TEXT, 0);
+}
+
+static void tab_icon_init(lv_obj_t *tv)
+{
+    for (int y = 0; y < MIC_H; y++) {
+        for (int x = 0; x < MIC_W; x++) {
+            s_mic_alpha[y * MIC_W + x] = s_mic_rows[y][x] == '#' ? 0xff : 0;
+        }
+    }
+    s_mic_img.header.magic = LV_IMAGE_HEADER_MAGIC;
+    s_mic_img.header.cf = LV_COLOR_FORMAT_A8;
+    s_mic_img.header.w = MIC_W;
+    s_mic_img.header.h = MIC_H;
+    s_mic_img.header.stride = MIC_W;
+    s_mic_img.data = s_mic_alpha;
+    s_mic_img.data_size = sizeof(s_mic_alpha);
+
+    lv_obj_t *btn = lv_obj_get_child(lv_tabview_get_tab_bar(tv), TAB_PODCAST);
+    lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(btn, 6, 0);
+    s_mic = lv_image_create(btn);
+    lv_image_set_src(s_mic, &s_mic_img);
+    lv_obj_move_to_index(s_mic, 0);
+    lv_obj_add_event_cb(tv, on_tab_changed, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_set_style_image_recolor(s_mic, lv_tabview_get_tab_active(tv) == TAB_PODCAST ? COL_ACCENT : COL_TEXT, 0);
+}
+
 static lv_obj_t *transport_button(lv_obj_t *parent, const char *symbol, int x, int y, lv_event_cb_t cb)
 {
     lv_obj_t *btn = lv_button_create(parent);
     lv_obj_set_pos(btn, x, y);
-    lv_obj_set_size(btn, 78, 62);
+    lv_obj_set_size(btn, BTN_W, 62);
     lv_obj_set_style_bg_color(btn, COL_PANEL_HI, 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(btn, COL_ACCENT, LV_STATE_PRESSED);
@@ -975,25 +1067,25 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     /* Layout: left column = display, spectrum, controls; right column = playlists */
 
     /* --- display + spectrum --- */
-    lv_obj_t *main_win = panel_create(scr, 6, 6, 430, 326);
+    lv_obj_t *main_win = panel_create(scr, 6, 6, COL_W, 326);
 
-    lv_obj_t *lcd = lcd_create(main_win, 7, 7, 414, 150);
+    lv_obj_t *lcd = lcd_create(main_win, 7, 7, COL_W - 16, 150);
     s_state_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_ON, 12, 14);
     s_time = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 52, 0);
-    s_wifi_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_OFF, 368, 14);
+    s_wifi_icon = lcd_label(lcd, &lv_font_montserrat_28, COL_LCD_OFF, COL_W - 62, 14);
     lv_label_set_text(s_wifi_icon, LV_SYMBOL_WIFI);
     lv_obj_set_clickable(s_wifi_icon, true);    /* shortcut to the Wi-Fi settings */
     lv_obj_set_ext_click_area(s_wifi_icon, 16);
     lv_obj_add_event_cb(s_wifi_icon, on_wifi_icon, LV_EVENT_CLICKED, NULL);
     s_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 58);
     s_title = lcd_label(lcd, s_font_title, COL_LCD_ON, 12, 82);
-    lv_obj_set_width(s_title, 386);
+    lv_obj_set_width(s_title, COL_W - 44);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
     s_subtitle = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 116);
-    lv_obj_set_width(s_subtitle, 386);
+    lv_obj_set_width(s_subtitle, COL_W - 44);
     lv_label_set_long_mode(s_subtitle, LV_LABEL_LONG_MODE_DOTS);
 
-    lv_obj_t *spec_frame = lcd_create(main_win, 7, 164, 414, 154);
+    lv_obj_t *spec_frame = lcd_create(main_win, 7, 164, COL_W - 16, 154);
     s_spectrum = lv_obj_create(spec_frame);
     lv_obj_remove_style_all(s_spectrum);
     lv_obj_set_size(s_spectrum, lv_pct(100), lv_pct(100));
@@ -1001,12 +1093,13 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_add_event_cb(s_spectrum, spectrum_draw, LV_EVENT_DRAW_MAIN, NULL);
 
     /* --- transport + volume --- */
-    lv_obj_t *ctrl = panel_create(scr, 6, 338, 430, 136);
+    lv_obj_t *ctrl = panel_create(scr, 6, 338, COL_W, 136);
     transport_button(ctrl, LV_SYMBOL_PREV, 8, 8, on_prev);
-    transport_button(ctrl, LV_SYMBOL_PLAY, 92, 8, on_play);
-    transport_button(ctrl, LV_SYMBOL_PAUSE, 176, 8, on_pause);
-    transport_button(ctrl, LV_SYMBOL_STOP, 260, 8, on_stop);
-    transport_button(ctrl, LV_SYMBOL_NEXT, 344, 8, on_next);
+    transport_button(ctrl, LV_SYMBOL_PLAY, 8 + BTN_STEP, 8, on_play);
+    transport_button(ctrl, LV_SYMBOL_PAUSE, 8 + 2 * BTN_STEP, 8, on_pause);
+    transport_button(ctrl, LV_SYMBOL_STOP, 8 + 3 * BTN_STEP, 8, on_stop);
+    transport_button(ctrl, LV_SYMBOL_NEXT, 8 + 4 * BTN_STEP, 8, on_next);
+    transport_button(ctrl, LV_SYMBOL_SETTINGS, 8 + 5 * BTN_STEP, 8, on_settings);
 
     lv_obj_t *vol_icon = lv_label_create(ctrl);
     lv_obj_set_style_text_font(vol_icon, &lv_font_montserrat_28, 0);
@@ -1016,7 +1109,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
 
     lv_obj_t *vol = s_vol_slider = lv_slider_create(ctrl);
     lv_obj_set_pos(vol, 62, 98);
-    lv_obj_set_size(vol, 200, 14);
+    lv_obj_set_size(vol, 240, 14);
     lv_slider_set_range(vol, 0, 100);
     lv_slider_set_value(vol, player_get_volume(), LV_ANIM_OFF);
     lv_obj_set_style_bg_color(vol, COL_LCD, LV_PART_MAIN);
@@ -1029,16 +1122,14 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     s_vol_label = lv_label_create(ctrl);
     lv_obj_set_style_text_font(s_vol_label, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(s_vol_label, COL_TEXT, 0);
-    lv_obj_set_pos(s_vol_label, 276, 93);
+    lv_obj_set_pos(s_vol_label, 318, 93);
     lv_label_set_text_fmt(s_vol_label, "%d%%", player_get_volume());
 
-    lv_obj_t *settings = transport_button(ctrl, LV_SYMBOL_SETTINGS, 344, 80, on_settings);
-    lv_obj_set_height(settings, 46);
 
     /* --- playlists: full height on the right --- */
     lv_obj_t *tv = lv_tabview_create(scr);
-    lv_obj_set_pos(tv, 442, 6);
-    lv_obj_set_size(tv, 352, 468);
+    lv_obj_set_pos(tv, 12 + COL_W, 6);
+    lv_obj_set_size(tv, UI_SCREEN_W - 18 - COL_W, 468);
     lv_tabview_set_tab_bar_size(tv, 44);
     lv_obj_set_style_bg_color(tv, COL_PANEL, 0);
     lv_obj_set_style_border_color(tv, COL_EDGE, 0);
@@ -1051,6 +1142,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_set_style_text_color(bar, COL_TEXT, 0);
 
     lv_obj_t *radio_tab = lv_tabview_add_tab(tv, LV_SYMBOL_AUDIO " RADIO");
+    lv_obj_t *podcast_tab = lv_tabview_add_tab(tv, "PODCAST");
     s_sd_list = playlist_create(lv_tabview_add_tab(tv, LV_SYMBOL_SD_CARD " SD"));
     lv_obj_set_scrollable(lv_tabview_get_content(tv), false);    /* tabs only via the bar */
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
@@ -1063,10 +1155,10 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
 
     const ui_fonts_t fonts = { .small = s_font_small, .list = s_font_list, .title = s_font_title };
     ui_radio_create(radio_tab, &fonts, stations, station_count, &s_hooks);
+    ui_podcast_create(podcast_tab, &fonts, sd_root);
     browse_init();
-    if (s_mode == MODE_SD) {
-        lv_tabview_set_active(tv, 1, LV_ANIM_OFF);
-    }
+    lv_tabview_set_active(tv, s_mode == MODE_SD ? TAB_SD : TAB_RADIO, LV_ANIM_OFF);
+    tab_icon_init(tv);
 
     ui_settings_create(&fonts, hooks, sd_root);
     fullscreen_create();

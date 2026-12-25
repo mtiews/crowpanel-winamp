@@ -15,6 +15,7 @@ Project overview: [README.md](README.md)
 | 7 | Player UI in retro style | in progress: first version on device |
 | 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | done: USB audio with the MYND, media keys; Bluetooth not needed so far |
 | 9 | Streaming services (Spotify, SoundCloud) | deferred (Dec 2026) |
+| 10 | Podcasts (directory, RSS, subscriptions) | first version on device: browse, subscribe, play |
 
 Update this table when a step changes state.
 
@@ -148,3 +149,14 @@ Checked in Dec 2026, not worth it for now:
   only. Would need an HLS client, an OAuth login without a browser on the device and a new tab.
 - Simpler alternative if network music is wanted: a Subsonic-compatible server (e.g. Navidrome),
   plain REST API with playlists/favorites and direct MP3 streams.
+
+### 10. Podcasts
+
+- Directory: Apple's iTunes Search API and podcast charts (no key; Podcast Index needs a key and a
+  secret, which a public firmware cannot hide). Charts carry only ids, one lookup call adds the feeds
+- Feeds are parsed while they download (window buffer, complete `<item>` elements), and the download
+  stops after 100 episodes: long-running feeds reach several MB
+- Subscriptions in `podcasts.opml` on the SD card
+- Episode URLs carry tracking redirects and can be long: player path limit raised to 512
+- Open: resume position and seeking (needs HTTP Range in the HTTP source), played markers,
+  M4A episodes (MP4 container), faster start (episodes often begin with a large ID3 tag/cover)

@@ -20,7 +20,7 @@
 
 static const char *TAG = "player";
 
-#define PLAYER_PATH_MAX     256
+#define PLAYER_PATH_MAX     512         /* podcast episode URLs carry long tracking prefixes */
 #define READ_CHUNK          4096
 #define OUT_BUF_INITIAL     8192
 #define MAX_GAIN_DB         6.0f    /* gain at volume 100 */

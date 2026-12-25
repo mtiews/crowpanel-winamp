@@ -179,42 +179,66 @@ static void on_genre_dialog(lv_event_t *e)
     }
 }
 
-static void on_search_go(lv_event_t *e)
+/* Text input dialog with keyboard, shared with the podcast search */
+static ui_text_cb_t s_input_cb;
+
+static void input_async(void *arg)
+{
+    char *text = arg;
+    dialog_close();
+    if (s_input_cb) {
+        s_input_cb(text);
+    }
+    free(text);
+}
+
+static void on_input_go(lv_event_t *e)
 {
     if (!s_search_ta) {
         return;
     }
     const char *text = lv_textarea_get_text(s_search_ta);
-    if (text[0] == '\0') {
-        return;
+    char *copy = text[0] ? strdup(text) : NULL;
+    if (copy && lv_async_call(input_async, copy) != LV_RESULT_OK) {   /* closes the dialog */
+        free(copy);
     }
-    char label[48];
-    snprintf(label, sizeof(label), "\"%.30s\"", text);
-    search_later(RADIO_DIR_QUERY_NAME, text, label);
 }
 
-static void on_search_dialog(lv_event_t *e)
+void ui_text_input(const char *title, const char *placeholder, ui_text_cb_t cb)
 {
-    lv_obj_t *d = dialog_create(LV_SYMBOL_KEYBOARD "  SEARCH STATION");
+    lv_obj_t *d = dialog_create(title);
+    s_input_cb = cb;
     s_search_ta = lv_textarea_create(d);
     lv_obj_set_pos(s_search_ta, 12, 62);
     lv_obj_set_size(s_search_ta, 610, 52);
     lv_textarea_set_one_line(s_search_ta, true);
     lv_textarea_set_max_length(s_search_ta, 40);
-    lv_textarea_set_placeholder_text(s_search_ta, "Station name");
+    lv_textarea_set_placeholder_text(s_search_ta, placeholder);
     lv_obj_set_style_text_font(s_search_ta, &lv_font_montserrat_20, 0);
     lv_obj_set_style_bg_color(s_search_ta, COL_LCD, 0);
     lv_obj_set_style_text_color(s_search_ta, COL_LCD_ON, 0);
     lv_obj_set_style_border_color(s_search_ta, COL_EDGE, 0);
     lv_obj_add_state(s_search_ta, LV_STATE_FOCUSED);     /* show the cursor */
-    ui_button(d, LV_SYMBOL_OK " SEARCH", COL_LCD_ON, 636, 62, 150, 52, on_search_go);
+    ui_button(d, LV_SYMBOL_OK " SEARCH", COL_LCD_ON, 636, 62, 150, 52, on_input_go);
 
     lv_obj_t *kb = lv_keyboard_create(d);
     lv_obj_set_size(kb, lv_pct(100), 300);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_keyboard_set_textarea(kb, s_search_ta);
-    lv_obj_add_event_cb(kb, on_search_go, LV_EVENT_READY, NULL);       /* keyboard OK key */
+    lv_obj_add_event_cb(kb, on_input_go, LV_EVENT_READY, NULL);        /* keyboard OK key */
     lv_obj_add_event_cb(kb, on_dialog_cancel, LV_EVENT_CANCEL, NULL);  /* keyboard close key */
+}
+
+static void on_station_search(const char *text)
+{
+    char label[48];
+    snprintf(label, sizeof(label), "\"%.30s\"", text);
+    search(RADIO_DIR_QUERY_NAME, text, label);
+}
+
+static void on_search_dialog(lv_event_t *e)
+{
+    ui_text_input(LV_SYMBOL_KEYBOARD "  SEARCH STATION", "Station name", on_station_search);
 }
 
 static void on_top(lv_event_t *e)

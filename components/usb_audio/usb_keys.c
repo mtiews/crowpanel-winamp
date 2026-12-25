@@ -40,6 +40,7 @@ typedef struct {
     bool has_report_ids;
     uint16_t pressed[MAX_PRESSED];  /* consumer usages held down */
     uint8_t pressed_count;
+    TickType_t opened;              /* reports right after opening are stale */
 } keys_dev_t;
 
 static QueueHandle_t s_queue;       /* new HID interfaces, opened in our task */
@@ -171,8 +172,12 @@ static void notify(uint16_t usage, bool pressed)
     }
 }
 
+/* Presses the speaker queued while it was not connected arrive in a burst right after opening */
+#define STALE_MS 1000
+
 static void handle_report(keys_dev_t *dev, const uint8_t *data, size_t len)
 {
+    const bool stale = xTaskGetTickCount() - dev->opened < pdMS_TO_TICKS(STALE_MS);
     uint8_t id = 0;
     if (dev->has_report_ids && len > 0) {
         id = data[0];
@@ -208,7 +213,7 @@ static void handle_report(keys_dev_t *dev, const uint8_t *data, size_t len)
         for (uint8_t j = 0; j < n; j++) {
             still |= now[j] == dev->pressed[i];
         }
-        if (!still) {
+        if (!still && !stale) {
             notify(dev->pressed[i], false);
         }
     }
@@ -217,7 +222,7 @@ static void handle_report(keys_dev_t *dev, const uint8_t *data, size_t len)
         for (uint8_t i = 0; i < dev->pressed_count; i++) {
             before |= now[j] == dev->pressed[i];
         }
-        if (!before) {
+        if (!before && !stale) {
             notify(now[j], true);
         }
     }
@@ -275,6 +280,7 @@ static void open_device(hid_host_device_handle_t handle)
         free(dev);
         return;
     }
+    dev->opened = xTaskGetTickCount();
     if (hid_host_device_start(handle) != ESP_OK) {
         ESP_LOGW(TAG, "cannot start HID interface");
         hid_host_device_close(handle);

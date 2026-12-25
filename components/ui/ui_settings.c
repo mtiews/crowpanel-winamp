@@ -20,6 +20,8 @@
 #define PAGE_W          (UI_SCREEN_W - PAGE_X - MARGIN)
 #define PAGE_H          (UI_SCREEN_H - 2 * MARGIN)
 #define BRIGHTNESS_MIN  5           /* never fully dark: the screen must stay usable */
+#define FULLSCREEN_STEP 10          /* seconds per slider step; step 0 = off */
+#define FULLSCREEN_MAX  120
 #define ABOUT_REFRESH_MS 1000
 
 typedef struct {
@@ -89,6 +91,31 @@ static void on_brightness(lv_event_t *e)
     }
 }
 
+static lv_obj_t *s_fullscreen_value;
+
+static void fullscreen_label(uint8_t seconds)
+{
+    if (seconds) {
+        lv_label_set_text_fmt(s_fullscreen_value, "%u s", seconds);
+    } else {
+        lv_label_set_text(s_fullscreen_value, "OFF");
+    }
+}
+
+static void on_fullscreen(lv_event_t *e)
+{
+    lv_obj_t *slider = lv_event_get_target(e);
+    const uint8_t seconds = (uint8_t)(lv_slider_get_value(slider) * FULLSCREEN_STEP);
+    fullscreen_label(seconds);
+    if (seconds != s_hooks.fullscreen_delay) {
+        s_hooks.fullscreen_delay = seconds;
+        ui_set_fullscreen_delay(seconds);
+    }
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED && s_hooks.save_fullscreen_delay) {
+        s_hooks.save_fullscreen_delay(seconds);
+    }
+}
+
 static void display_create(lv_obj_t *page)
 {
     lv_obj_t *title = text_label(page, s_fonts.list, COL_LCD_DIM, 16, 14);
@@ -109,6 +136,25 @@ static void display_create(lv_obj_t *page)
 
     s_brightness_value = text_label(page, s_fonts.list, COL_LCD_ON, PAGE_W - 110, 64);
     lv_label_set_text_fmt(s_brightness_value, "%u%%", s_hooks.brightness);
+
+    lv_obj_t *fs_title = text_label(page, s_fonts.list, COL_LCD_DIM, 16, 134);
+    lv_label_set_text(fs_title, "FULL SCREEN AFTER");
+
+    lv_obj_t *fs = lv_slider_create(page);
+    lv_obj_set_pos(fs, 30, 194);
+    lv_obj_set_size(fs, PAGE_W - 170, 18);
+    lv_slider_set_range(fs, 0, FULLSCREEN_MAX / FULLSCREEN_STEP);
+    lv_slider_set_value(fs, s_hooks.fullscreen_delay / FULLSCREEN_STEP, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(fs, COL_PANEL_HI, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(fs, COL_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(fs, COL_TEXT, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(fs, 10, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(fs, 24);
+    lv_obj_add_event_cb(fs, on_fullscreen, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(fs, on_fullscreen, LV_EVENT_RELEASED, NULL);
+
+    s_fullscreen_value = text_label(page, s_fonts.list, COL_LCD_ON, PAGE_W - 110, 184);
+    fullscreen_label(s_hooks.fullscreen_delay);
 }
 
 /* ---------- about page ---------- */

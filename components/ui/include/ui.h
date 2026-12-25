@@ -27,6 +27,8 @@ typedef struct {
     void (*save_sd_folder)(const char *path);           /* browser changed folder; may be NULL */
     bool (*add_station)(const char *name, const char *url); /* save a found station; may be NULL */
     bool (*save_stations)(const ui_station_t *list, size_t count);  /* list edited; may be NULL */
+    uint8_t fullscreen_delay;                           /* seconds without touch until full screen, 0: off */
+    void (*save_fullscreen_delay)(uint8_t seconds);     /* changed in the settings; may be NULL */
 } ui_hooks_t;
 
 /**

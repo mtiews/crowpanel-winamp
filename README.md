@@ -27,12 +27,13 @@ Thanks to the MYND's battery the whole setup stays portable.
   own list (reorder and delete on the device), MP3 and AAC/HE-AAC streams, live song titles
 - 💾 **Music from the SD card** - browse folders, tap a track and the album plays in order
 - 📊 **Retro look** - LED-style display, 24-band spectrum analyzer, scrolling titles; an own
-  design inspired by classic desktop MP3 players
+  design inspired by classic desktop MP3 players; full screen display and spectrum after a
+  while without touch during playback
 - 🔊 **Plug and play audio** - sound goes to the USB speaker as soon as it is connected, and back
   to the board's own speaker output when it is removed; the speaker's volume and play/pause
   buttons control the player
 - 📶 **Wi-Fi set up on the device** - network scan, on-screen keyboard, several known networks
-- ⚙️ **Settings** - display brightness, device info (firmware, network, audio output, SD card)
+- ⚙️ **Settings** - display brightness, full screen delay, device info (firmware, network, audio output, SD card)
 
 <p align="center">
   <img src="docs/img/panel.jpg" alt="Player screen: LED display, spectrum analyzer and station list" width="49%">

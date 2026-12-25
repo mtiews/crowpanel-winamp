@@ -4,8 +4,8 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 
-#define FFT_N       512
-#define RING_N      1024            /* power of two, >= FFT_N */
+#define FFT_N       2048            /* 21.5 Hz bins at 44.1 kHz: the low bands need them */
+#define RING_N      2048            /* power of two, >= FFT_N */
 #define FREQ_MIN    60.0f
 #define FREQ_MAX    16000.0f
 #define DB_FLOOR    (-60.0f)

@@ -28,6 +28,8 @@ static const char *TAG = "main";
 #define START_VOLUME        20      /* quiet start (-26 dB), adjustable in the UI */
 #define NVS_NAMESPACE       "app"
 #define NVS_KEY_BRIGHTNESS  "brightness"
+#define NVS_KEY_FULLSCREEN  "fs_delay"
+#define DEFAULT_FULLSCREEN  30          /* seconds without touch until the full screen view */
 #define NVS_KEY_SD_FOLDER   "sd_folder"
 #define DEFAULT_BRIGHTNESS  100
 #define STATIONS_FILE       BOARD_SD_MOUNT_POINT "/radio.m3u"
@@ -267,6 +269,27 @@ static void set_brightness(uint8_t percent, bool persist)
     }
 }
 
+static uint8_t fullscreen_delay_load(void)
+{
+    uint8_t value = DEFAULT_FULLSCREEN;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, NVS_KEY_FULLSCREEN, &value);
+        nvs_close(h);
+    }
+    return value <= 120 ? value : DEFAULT_FULLSCREEN;
+}
+
+static void save_fullscreen_delay(uint8_t seconds)
+{
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, NVS_KEY_FULLSCREEN, seconds);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
 /* Media keys of the USB speaker drive the player UI */
 static void on_usb_key(usb_audio_key_t key, bool pressed, void *ctx)
 {
@@ -348,6 +371,8 @@ void app_main(void)
         .save_sd_folder = save_sd_folder,
         .add_station = station_save,
         .save_stations = stations_save,
+        .fullscreen_delay = fullscreen_delay_load(),
+        .save_fullscreen_delay = save_fullscreen_delay,
     };
 
     if (lvgl_port_lock(0)) {

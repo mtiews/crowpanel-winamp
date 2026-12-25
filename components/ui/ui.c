@@ -17,6 +17,7 @@
 #define SPEC_FALL       0.035f      /* bar fall per frame */
 #define PEAK_HOLD       20          /* frames */
 #define PEAK_FALL       0.015f
+#define FS_EXIT_MS      2000        /* full screen: not playing this long -> normal view */
 
 typedef enum { MODE_RADIO, MODE_SD, MODE_FIND } ui_mode_t;
 
@@ -42,6 +43,12 @@ static volatile bool s_track_error;
 static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spectrum;
 static lv_obj_t *s_vol_label, *s_vol_slider, *s_wifi_icon;
 static lv_obj_t *s_sd_list;
+static lv_obj_t *s_main_screen;
+
+/* Full screen view: big display and spectrum, shown after a while without touch during playback */
+static lv_obj_t *s_fs, *s_fs_icon, *s_fs_time, *s_fs_info, *s_fs_title, *s_fs_sub, *s_fs_spectrum;
+static uint8_t s_fs_delay;          /* seconds, 0: off */
+static uint32_t s_fs_stopped_since; /* lv tick when playback stopped while shown, 0: playing */
 
 /* VT323 (SIL OFL 1.1, see fonts/VT323-OFL.txt), embedded and rendered by TinyTTF */
 extern const uint8_t vt323_ttf_start[] asm("_binary_VT323_Regular_ttf_start");
@@ -50,6 +57,8 @@ extern const uint8_t vt323_ttf_end[] asm("_binary_VT323_Regular_ttf_end");
 static const lv_font_t *s_font_small;   /* info, subtitle */
 static const lv_font_t *s_font_list;    /* playlist rows */
 static const lv_font_t *s_font_title;   /* scrolling title */
+static const lv_font_t *s_font_clock;   /* full screen: time */
+static const lv_font_t *s_font_big;     /* full screen: title */
 
 static const lv_font_t *ttf_font(int32_t size, const lv_font_t *fallback)
 {
@@ -66,6 +75,8 @@ static void fonts_init(void)
     s_font_small = ttf_font(26, &lv_font_montserrat_20);
     s_font_list = ttf_font(28, &lv_font_montserrat_20);
     s_font_title = ttf_font(34, &lv_font_montserrat_28);
+    s_font_clock = ttf_font(110, &lv_font_montserrat_48);
+    s_font_big = ttf_font(56, &lv_font_montserrat_48);
 }
 
 static float s_bars[SPEC_BANDS];
@@ -494,7 +505,92 @@ static void spectrum_update(bool active)
             s_peaks[b] = s_peaks[b] - PEAK_FALL > 0 ? s_peaks[b] - PEAK_FALL : 0;
         }
     }
-    lv_obj_invalidate(s_spectrum);
+    lv_obj_invalidate(s_fs && !lv_obj_is_hidden(s_fs) ? s_fs_spectrum : s_spectrum);
+}
+
+/* ---------- full screen view ---------- */
+
+static void label_set(lv_obj_t *lbl, const char *text)
+{
+    if (strcmp(lv_label_get_text(lbl), text) != 0) {
+        lv_label_set_text(lbl, text);
+    }
+}
+
+void ui_set_fullscreen_delay(uint8_t seconds)
+{
+    s_fs_delay = seconds;
+}
+
+static bool fullscreen_shown(void)
+{
+    return !lv_obj_is_hidden(s_fs);
+}
+
+static void fullscreen_show(bool show)
+{
+    s_fs_stopped_since = 0;
+    lv_obj_set_hidden(s_fs, !show);
+}
+
+/* The first touch only brings the normal view back, it does not reach the objects below */
+static void on_fullscreen_press(lv_event_t *e)
+{
+    fullscreen_show(false);
+}
+
+static void fullscreen_tick(player_state_t state)
+{
+    if (fullscreen_shown()) {
+        if (state == PLAYER_STATE_PLAYING || state == PLAYER_STATE_CONNECTING) {
+            s_fs_stopped_since = 0;
+        } else if (s_fs_stopped_since == 0) {
+            s_fs_stopped_since = lv_tick_get() | 1;
+        } else if (lv_tick_elaps(s_fs_stopped_since) > FS_EXIT_MS) {
+            fullscreen_show(false);     /* paused or stopped */
+        }
+        return;
+    }
+    /* Only on the player screen with no dialog open (dialogs live on the top layer too) */
+    if (s_fs_delay && state == PLAYER_STATE_PLAYING && lv_screen_active() == s_main_screen &&
+        lv_obj_get_child_count(lv_layer_top()) == 1 &&
+        lv_display_get_inactive_time(NULL) >= s_fs_delay * 1000u) {
+        fullscreen_show(true);
+    }
+}
+
+static void fullscreen_create(void)
+{
+    s_fs = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_fs);
+    lv_obj_set_size(s_fs, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_fs, COL_BG, 0);
+    lv_obj_set_style_bg_opa(s_fs, LV_OPA_COVER, 0);
+    lv_obj_set_clickable(s_fs, true);
+    lv_obj_add_event_cb(s_fs, on_fullscreen_press, LV_EVENT_PRESSED, NULL);
+    lv_obj_set_hidden(s_fs, true);
+
+    lv_obj_t *lcd = lcd_create(s_fs, 10, 10, 780, 214);
+    lv_obj_set_clickable(lcd, false);
+    s_fs_icon = lcd_label(lcd, &lv_font_montserrat_48, COL_LCD_ON, 22, 30);
+    s_fs_time = lcd_label(lcd, s_font_clock, COL_LCD_ON, 92, 0);
+    s_fs_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 0, 0);
+    lv_obj_align(s_fs_info, LV_ALIGN_TOP_RIGHT, -22, 34);
+    s_fs_title = lcd_label(lcd, s_font_big, COL_LCD_ON, 20, 108);
+    lv_obj_set_width(s_fs_title, 736);
+    lv_label_set_long_mode(s_fs_title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+    s_fs_sub = lcd_label(lcd, s_font_title, COL_LCD_DIM, 22, 166);
+    lv_obj_set_width(s_fs_sub, 736);
+    lv_label_set_long_mode(s_fs_sub, LV_LABEL_LONG_MODE_DOTS);
+
+    lv_obj_t *spec_frame = lcd_create(s_fs, 10, 232, 780, 238);
+    lv_obj_set_clickable(spec_frame, false);
+    s_fs_spectrum = lv_obj_create(spec_frame);
+    lv_obj_remove_style_all(s_fs_spectrum);
+    lv_obj_set_clickable(s_fs_spectrum, false);
+    lv_obj_set_size(s_fs_spectrum, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_pad_all(s_fs_spectrum, 8, 0);
+    lv_obj_add_event_cb(s_fs_spectrum, spectrum_draw, LV_EVENT_DRAW_MAIN, NULL);
 }
 
 static void on_settings(lv_event_t *e)
@@ -553,25 +649,33 @@ static void ui_tick(lv_timer_t *t)
         [PLAYER_STATE_PLAYING] = LV_SYMBOL_PLAY,
         [PLAYER_STATE_PAUSED] = LV_SYMBOL_PAUSE,
     };
-    lv_label_set_text(s_state_icon, icons[st.state]);
+    fullscreen_tick(st.state);
+    label_set(s_state_icon, icons[st.state]);
+    label_set(s_fs_icon, icons[st.state]);
 
+    char time[16];
     const uint32_t sec = st.position_ms / 1000;
     if (st.state == PLAYER_STATE_IDLE) {
-        lv_label_set_text(s_time, "--:--");
+        strlcpy(time, "--:--", sizeof(time));
     } else if (sec >= 3600) {
-        lv_label_set_text_fmt(s_time, "%lu:%02lu", (unsigned long)(sec / 3600), (unsigned long)(sec / 60 % 60));
+        snprintf(time, sizeof(time), "%lu:%02lu", (unsigned long)(sec / 3600), (unsigned long)(sec / 60 % 60));
     } else {
-        lv_label_set_text_fmt(s_time, "%02lu:%02lu", (unsigned long)(sec / 60), (unsigned long)(sec % 60));
+        snprintf(time, sizeof(time), "%02lu:%02lu", (unsigned long)(sec / 60), (unsigned long)(sec % 60));
     }
+    label_set(s_time, time);
+    label_set(s_fs_time, time);
 
+    char info[64] = "";
     if (st.state == PLAYER_STATE_PLAYING || st.state == PLAYER_STATE_PAUSED) {
-        lv_label_set_text_fmt(s_info, "%s  %lu kHz  %s", st.codec, (unsigned long)(st.sample_rate / 1000),
-                              st.channels > 1 ? "STEREO" : "MONO");
+        snprintf(info, sizeof(info), "%s  %lu kHz  %s", st.codec, (unsigned long)(st.sample_rate / 1000),
+                 st.channels > 1 ? "STEREO" : "MONO");
     } else if (st.state == PLAYER_STATE_CONNECTING) {
-        lv_label_set_text(s_info, "BUFFERING...");
-    } else {
-        lv_label_set_text(s_info, s_track_error ? "ERROR - SOURCE UNAVAILABLE" : "");
+        strlcpy(info, "BUFFERING...", sizeof(info));
+    } else if (s_track_error) {
+        strlcpy(info, "ERROR - SOURCE UNAVAILABLE", sizeof(info));
     }
+    label_set(s_info, info);
+    label_set(s_fs_info, info);
 
     /* Title and subtitle */
     char title[128] = "", sub[128] = "";
@@ -595,12 +699,10 @@ static void ui_tick(lv_timer_t *t)
     } else {
         strlcpy(title, "CROWPANEL PLAYER", sizeof(title));
     }
-    if (strcmp(lv_label_get_text(s_title), title) != 0) {
-        lv_label_set_text(s_title, title);
-    }
-    if (strcmp(lv_label_get_text(s_subtitle), sub) != 0) {
-        lv_label_set_text(s_subtitle, sub);
-    }
+    label_set(s_title, title);
+    label_set(s_subtitle, sub);
+    label_set(s_fs_title, title);
+    label_set(s_fs_sub, sub);
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
     wifi_icon_update();
@@ -855,6 +957,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     if (hooks) {
         s_hooks = *hooks;
     }
+    s_fs_delay = s_hooks.fullscreen_delay;
     if (station_count == 0 && sd_root) {
         s_mode = MODE_SD;
     }
@@ -864,7 +967,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     list_styles_init();
     lv_display_set_theme(disp, lv_theme_default_init(disp, COL_ACCENT, COL_LCD_ON, true, &lv_font_montserrat_20));
 
-    lv_obj_t *scr = lv_display_get_screen_active(disp);
+    lv_obj_t *scr = s_main_screen = lv_display_get_screen_active(disp);
     lv_obj_clean(scr);
     lv_obj_set_style_bg_color(scr, COL_BG, 0);
     lv_obj_set_scrollable(scr, false);
@@ -966,6 +1069,7 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     }
 
     ui_settings_create(&fonts, hooks, sd_root);
+    fullscreen_create();
 
     lv_timer_create(ui_tick, UI_PERIOD_MS, NULL);
     ui_tick(NULL);

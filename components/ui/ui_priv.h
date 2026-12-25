@@ -47,6 +47,7 @@ void ui_settings_tick(void);                    /* called from the UI timer */
 lv_obj_t *ui_list_create(lv_obj_t *parent);
 lv_obj_t *ui_list_add(lv_obj_t *list, const char *text, lv_event_cb_t cb, intptr_t tag);  /* cb NULL: info row */
 void ui_list_highlight(lv_obj_t *list, int index);
+void ui_set_fullscreen_delay(uint8_t seconds);              /* 0: off */
 lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t color, int x, int y, int w, int h,
                     lv_event_cb_t cb);
 

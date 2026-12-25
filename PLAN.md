@@ -74,7 +74,7 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 
 - LVGL, UI in code, own retro design (LED display, spectrum analyzer, playlist)
 - First version (`components/ui`): LCD panel (state, time, codec/rate, scrolling title),
-  24-band LED spectrum analyzer (own 512-point FFT in `player/spectrum.c`), transport buttons
+  24-band LED spectrum analyzer (own 2048-point FFT in `player/spectrum.c`, so the bass bands get their own bins), transport buttons
   (prev/play/pause/stop/next), volume slider, tabs for radio stations and SD tracks.
   SD tracks continue with the next one at the end. LVGL memory comes from PSRAM
 - Layout v2: display/spectrum/controls left, full-height playlist right (after first feedback)
@@ -86,7 +86,7 @@ Speakers are wired directly to the board, so audio can be tested without any ext
   substring match. Note: `url_resolved` can carry session tokens (streamabc) that may expire
 - Text font VT323 (OFL) via TinyTTF, covers Latin-1 (umlauts, ß) plus typographic quotes
 - Settings screen (gear button, or tap the Wi-Fi icon), kept off the player screen: menu left,
-  page right. Sections: Wi-Fi, Display (brightness, stored in NVS `app`), About (firmware,
+  page right. Sections: Wi-Fi, Display (brightness, full screen delay 10-120 s or off, stored in NVS `app`), About (firmware,
   chip, C6 firmware, network, SD card, free RAM, uptime). New sections: `ui_settings.c`
 - Wi-Fi page: status, scan list, connect dialog with on-screen keyboard, forget. Up to 8 known
   networks in NVS (`net` namespace); at start and after a drop the strongest known one is joined.

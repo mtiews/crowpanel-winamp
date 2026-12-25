@@ -27,6 +27,9 @@ static const char *TAG = "player";
 #define VOLUME_RANGE_DB     40.0f   /* volume 0..100 spans this range (log scale) */
 #define DEFAULT_VOLUME      50
 #define USB_WRITE_TIMEOUT_MS 500
+/* Keep the USB stream open this long after a track: stopping and restarting it per track made
+ * the Teufel MYND drop its own volume to 0 now and then */
+#define USB_IDLE_STOP_MS    5000
 
 typedef enum { CMD_PLAY, CMD_STOP } cmd_type_t;
 
@@ -110,10 +113,10 @@ static esp_err_t out_write(const int16_t *frames, size_t count)
     return board_audio_write(frames, count, NULL, portMAX_DELAY);
 }
 
+/* Track over: mute the amp now; the USB stream is stopped later by the player task when idle */
 static void out_end(void)
 {
     board_audio_set_amp(false);
-    usb_audio_stop();
 }
 
 /* Output of the decoder converted to 16-bit stereo with volume applied */
@@ -296,13 +299,19 @@ done:
 static void player_task(void *arg)
 {
     cmd_t cmd;
+    bool usb_open = false;     /* USB stream may still be running after the last track */
     for (;;) {
-        xQueueReceive(s_cmd_q, &cmd, portMAX_DELAY);
+        if (xQueueReceive(s_cmd_q, &cmd, usb_open ? pdMS_TO_TICKS(USB_IDLE_STOP_MS) : portMAX_DELAY) != pdPASS) {
+            usb_audio_stop();   /* idle long enough */
+            usb_open = false;
+            continue;
+        }
         if (cmd.type != CMD_PLAY) {
             continue;
         }
         ESP_LOGI(TAG, "play %s", cmd.path);
         player_event_t ev = play_file(cmd.path);
+        usb_open = true;
         set_state(PLAYER_STATE_IDLE);
         s_paused = false;
         if (uxQueueMessagesWaiting(s_cmd_q) == 0) {

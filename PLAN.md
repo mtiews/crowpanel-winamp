@@ -109,6 +109,9 @@ only the test output until then.
   reconnects. USB host and its interrupt now run on core 1, away from the display on core 0;
   under test. A UI stall watchdog in `main.c` logs task states, plus a diagnostics line every 10 s
 - Issue: the MYND link drops every few minutes (root port reset), possibly power related
+- Fixed: with SD playback the MYND's own volume fell to 0 now and then. The USB stream was
+  stopped and restarted per track, each time with mute/volume requests. Now volume/mute are sent
+  once per connection and the stream stays open between tracks (stopped after 5 s idle)
 
 **Option B: Bluetooth via extra ESP32**
 

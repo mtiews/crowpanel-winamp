@@ -36,6 +36,7 @@ static uac_host_device_handle_t s_dev;      /* open speaker, NULL if none */
 static uac_host_dev_alt_param_t s_alt;      /* format used */
 static char s_name[64];
 static bool s_streaming;
+static bool s_volume_set;                   /* volume/mute sent once per connection */
 static uint32_t s_src_rate, s_dev_rate;
 
 /* Linear resampler state */
@@ -165,6 +166,7 @@ static void speaker_connected(uint8_t addr, uint8_t iface_num)
     s_dev = dev;
     s_alt = alt;
     s_streaming = false;
+    s_volume_set = false;
     strlcpy(s_name, name[0] ? name : "USB speaker", sizeof(s_name));
     UNLOCK();
     ESP_LOGI(TAG, "speaker \"%s\": %u ch, %u bit", s_name, alt.channels, alt.bit_resolution);
@@ -292,11 +294,16 @@ esp_err_t usb_audio_start(uint32_t sample_rate_hz)
         };
         err = uac_host_device_start(s_dev, &stream);
         if (err == ESP_OK) {
-            uac_host_device_set_mute(s_dev, false);
-            uac_host_device_set_volume(s_dev, DEVICE_VOLUME);   /* not every device has volume control */
-            int16_t vol_db = 0;
-            if (uac_host_device_get_volume_db(s_dev, &vol_db) == ESP_OK) {
-                ESP_LOGI(TAG, "device volume %.1f dB", vol_db / 256.0f);
+            if (!s_volume_set) {
+                /* Only once: the MYND ties its own volume to this control, and repeating it on
+                 * every stream start dropped that volume to 0 now and then */
+                uac_host_device_set_mute(s_dev, false);
+                uac_host_device_set_volume(s_dev, DEVICE_VOLUME);   /* not every device has one */
+                int16_t vol_db = 0;
+                if (uac_host_device_get_volume_db(s_dev, &vol_db) == ESP_OK) {
+                    ESP_LOGI(TAG, "device volume %.1f dB", vol_db / 256.0f);
+                }
+                s_volume_set = true;
             }
             s_streaming = true;
             s_src_rate = sample_rate_hz;

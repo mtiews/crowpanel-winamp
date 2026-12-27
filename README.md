@@ -34,13 +34,49 @@ Thanks to the MYND's battery the whole setup stays portable.
 - 🔊 **Plug and play audio** - sound goes to the USB speaker as soon as it is connected, and back
   to the board's own speaker output when it is removed; the speaker's volume and play/pause
   buttons control the player
+- 🔋 **MYND extras over Bluetooth LE** - battery level on screen, USB audio status, the MYND's own
+  volume set from the panel (see [Made for the Teufel MYND](#made-for-the-teufel-mynd))
 - 📶 **Wi-Fi set up on the device** - network scan, on-screen keyboard, several known networks
-- ⚙️ **Settings** - display brightness, full screen delay, device info (firmware, network, audio output, SD card)
+- ⚙️ **Settings** - display brightness, full screen delay, MYND volume, device info (firmware,
+  network, audio output, SD card)
 
 <p align="center">
   <img src="docs/img/panel.jpg" alt="Player screen: LED display, spectrum analyzer and station list" width="49%">
   <img src="docs/img/mynd-front.jpg" alt="The panel on top of the MYND" width="41%">
 </p>
+
+## Made for the Teufel MYND
+
+Besides playing through it, the panel talks to the MYND over **Bluetooth LE**, using the protocol
+of Teufel's [open-source MYND app](https://github.com/teufelaudio/mynd-app). It finds the speaker
+by itself - no pairing, no app:
+
+- 🔋 **Battery level** in the display, also in the full screen view; turns amber below 15 %
+- 🔌 **USB audio status**: the USB symbol is green while the MYND offers USB audio and amber when
+  it does not (then replug the cable, see below)
+- 🔊 **MYND volume from the panel**: the MYND has its own volume stage (the one in the app), and
+  it pulls it down whenever USB audio starts - sound got quiet and you had to open the app. The
+  panel now sets it to a fixed value (Settings > SPEAKER, default 50 %) on every connect and
+  puts it back when the MYND changes it by itself. The panel's volume slider and the MYND's
+  buttons then work below that level
+- ⏯️ **MYND buttons** (volume, play/pause) control the player - this part runs over USB
+
+<p align="center">
+  <img src="docs/img/fullscreen.jpg" alt="Full screen view with MYND battery and USB status" width="49%">
+  <img src="docs/img/settings-speaker.jpg" alt="Settings: MYND volume, battery and USB audio status" width="49%">
+</p>
+
+Known limits:
+
+- **Switch the MYND on first, or replug the cable.** The MYND only enables USB audio when the
+  cable is plugged in, not when it is switched on with the cable already attached. The panel cannot
+  change that: its USB-C port has no way to signal a new connection (fixed CC resistors, no
+  switchable VBUS), and switching the MYND's source to USB over Bluetooth is refused while USB is
+  not up.
+- The MYND reports "power adapter connected" (and the app shows it charging) while it powers the
+  panel, even without a charger. The panel therefore shows no charging state.
+
+The panel is a hobby project and not affiliated with Teufel.
 
 ## What you need
 
@@ -70,7 +106,7 @@ Built with ESP-IDF 6.1 and LVGL 9; the UI is written in code. Roadmap and status
 | Part | Role |
 |------|------|
 | ESP32-P4 | UI (LVGL), audio decoding (MP3, AAC), SD card, audio output (I2S or USB) |
-| ESP32-C6 | Wi-Fi co-processor via `esp_hosted` (radio streams) |
+| ESP32-C6 | Wi-Fi and Bluetooth LE co-processor via `esp_hosted` (radio streams; NimBLE runs on the P4, the C6 is the BLE controller) |
 | Speakers | USB speaker (USB Audio Class 1.0, e.g. Teufel MYND), else the speakers wired to the board's output |
 
 ## Usage
@@ -136,7 +172,41 @@ it is removed. Settings > About shows the current output.
 
 Media keys on the speaker (USB HID consumer control, e.g. the MYND's buttons) are handled too:
 volume up/down (repeats while held), mute, play/pause, next, previous, stop. They change the
-panel's volume, not the speaker's own volume stage (the one in the MYND app).
+panel's volume, not the speaker's own volume stage (the one in the MYND app - that one is set
+over Bluetooth LE, see below).
+
+### Teufel MYND over Bluetooth LE
+
+`components/mynd_ble` scans for the MYND (Teufel's Bluetooth company ID `0x0ad2` in the
+advertising data), connects without pairing and keeps reconnecting. The protocol comes from
+Teufel's open-source app ([teufelaudio/mynd-app](https://github.com/teufelaudio/mynd-app),
+`specs/mynd.txt`); what the panel uses, verified with MYND Bluetooth firmware 1.3.9:
+
+| Item | Value |
+|------|-------|
+| Service | `00001100-d102-11e1-9b23-00025b00a5a5` |
+| Commands (write) | characteristic `...1101...` |
+| Answers and events (notify) | characteristic `...1102...` (enable its CCCD) |
+| Packet | vendor `2c c2`, command (u16 big endian), payload |
+| Answer | command with bit 15 set, status byte (0 = ok), data (big endian) |
+
+| Command | Bytes | Answer |
+|---------|-------|--------|
+| Battery level | `03 02` | u16, percent |
+| Volume get / set | `08 66` / `08 67 <0..100>` | u8, percent (the MYND rounds to its own steps) |
+| Connected sources | `08 82` | bit mask: 1 = Bluetooth, 2 = USB, 4 = AUX |
+| Register an event | `40 01 <id>` | then events arrive as `c0 03 <id> <data>` |
+
+Events used: `8a` battery, `85` volume, `97` sources. Each event must be echoed back to the
+speaker (same bytes, written without response). Send one command at a time; the panel waits for
+the write to complete and pauses 150 ms. The battery is also polled every 60 s.
+
+Observed: setting the source to USB (`08 81 00 02`) fails with status 6 while USB is not
+connected, and `08 57` (power adapter) reads 1 while the MYND powers the panel.
+
+The co-processor's esp_hosted firmware 2.3.0 lacks the controller set-up calls of newer host
+versions (it logs `controller init failed ... CP not ready`), but its BLE controller works over
+hosted HCI anyway.
 
 ## Build
 
@@ -158,7 +228,8 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/board` | Board support: RGB display, GT911 touch, backlight via STC8 co-processor, I2S audio, SD card |
 | `components/net` | Wi-Fi via the C6, known networks in NVS |
 | `components/player` | Sources (file, HTTP/ICY), decoding, output routing, spectrum |
-| `components/usb_audio` | USB host audio output (UAC 1.0) |
+| `components/usb_audio` | USB host audio output (UAC 1.0), speaker media keys (HID) |
+| `components/mynd_ble` | Teufel MYND over Bluetooth LE: battery, USB status, speaker volume (NimBLE via the C6) |
 | `components/library` | SD card folder listing, natural sort order |
 | `components/podcast` | Podcast directory (iTunes Search API, charts), streaming RSS parser, OPML subscriptions |
 | `components/radio_dir` | Station search in the radio-browser.info directory (HTTPS, cJSON) |

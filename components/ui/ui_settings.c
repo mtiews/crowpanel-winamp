@@ -10,6 +10,7 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "library.h"
+#include "mynd_ble.h"
 #include "net.h"
 #include "ui_priv.h"
 
@@ -157,6 +158,77 @@ static void display_create(lv_obj_t *page)
     fullscreen_label(s_hooks.fullscreen_delay);
 }
 
+/* ---------- speaker page (Teufel MYND over BLE) ---------- */
+
+static lv_obj_t *s_speaker_value, *s_speaker_state;
+
+static void on_speaker_volume(lv_event_t *e)
+{
+    lv_obj_t *slider = lv_event_get_target(e);
+    const uint8_t v = (uint8_t)lv_slider_get_value(slider);
+    const bool persist = lv_event_get_code(e) == LV_EVENT_RELEASED;
+    lv_label_set_text_fmt(s_speaker_value, "%u%%", v);
+    if (v == s_hooks.speaker_volume && !persist) {
+        return;
+    }
+    s_hooks.speaker_volume = v;
+    if (s_hooks.set_speaker_volume) {
+        s_hooks.set_speaker_volume(v, persist);
+    }
+}
+
+static void speaker_tick(void)
+{
+    mynd_status_t m;
+    mynd_ble_get_status(&m);
+    char text[160];
+    if (!m.connected) {
+        strlcpy(text, "NOT CONNECTED\nSwitch the MYND on, it is found over Bluetooth.", sizeof(text));
+    } else {
+        char battery[8] = "--";
+        if (m.battery >= 0) {
+            snprintf(battery, sizeof(battery), "%d%%", m.battery);
+        }
+        snprintf(text, sizeof(text), "BATTERY   %s\nVOLUME    %u%%\nUSB AUDIO %s", battery, m.volume,
+                 m.sources & MYND_SOURCE_USB ? "OK" : "NOT CONNECTED - replug the cable");
+    }
+    if (strcmp(lv_label_get_text(s_speaker_state), text) != 0) {
+        lv_label_set_text(s_speaker_state, text);
+    }
+}
+
+static void speaker_create(lv_obj_t *page)
+{
+    lv_obj_t *title = text_label(page, s_fonts.list, COL_LCD_DIM, 16, 14);
+    lv_label_set_text(title, "MYND VOLUME");
+
+    lv_obj_t *slider = lv_slider_create(page);
+    lv_obj_set_pos(slider, 30, 74);
+    lv_obj_set_size(slider, PAGE_W - 170, 18);
+    lv_slider_set_range(slider, 0, 100);
+    lv_slider_set_value(slider, s_hooks.speaker_volume, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(slider, COL_PANEL_HI, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(slider, COL_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(slider, COL_TEXT, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(slider, 10, LV_PART_KNOB);
+    lv_obj_set_ext_click_area(slider, 24);
+    lv_obj_add_event_cb(slider, on_speaker_volume, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(slider, on_speaker_volume, LV_EVENT_RELEASED, NULL);
+
+    s_speaker_value = text_label(page, s_fonts.list, COL_LCD_ON, PAGE_W - 110, 64);
+    lv_label_set_text_fmt(s_speaker_value, "%u%%", s_hooks.speaker_volume);
+
+    lv_obj_t *hint = text_label(page, s_fonts.small, COL_LCD_DIM, 16, 116);
+    lv_obj_set_width(hint, PAGE_W - 40);
+    lv_label_set_long_mode(hint, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(hint, "Set on every connect, and restored when the speaker changes it by itself (it does when USB audio starts).");
+
+    s_speaker_state = text_label(page, s_fonts.list, COL_LCD_ON, 16, 190);
+    lv_obj_set_width(s_speaker_state, PAGE_W - 40);
+    lv_label_set_long_mode(s_speaker_state, LV_LABEL_LONG_MODE_WRAP);
+    speaker_tick();
+}
+
 /* ---------- about page ---------- */
 
 enum { ABOUT_AUDIO, ABOUT_NETWORK, ABOUT_MEMORY, ABOUT_UPTIME, ABOUT_DYNAMIC_COUNT };
@@ -248,6 +320,7 @@ static void wifi_create(lv_obj_t *page)
 static const section_t s_sections[UI_SECTION_COUNT] = {
     [UI_SECTION_WIFI] = { LV_SYMBOL_WIFI "  WI-FI", wifi_create, ui_wifi_shown, ui_wifi_tick },
     [UI_SECTION_DISPLAY] = { LV_SYMBOL_IMAGE "  DISPLAY", display_create, NULL, NULL },
+    [UI_SECTION_SPEAKER] = { LV_SYMBOL_AUDIO "  SPEAKER", speaker_create, speaker_tick, speaker_tick },
     [UI_SECTION_ABOUT] = { LV_SYMBOL_LIST "  ABOUT", about_create, about_refresh, about_tick },
 };
 

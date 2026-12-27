@@ -35,6 +35,7 @@ typedef struct {
 typedef enum {
     UI_SECTION_WIFI,
     UI_SECTION_DISPLAY,
+    UI_SECTION_SPEAKER,
     UI_SECTION_ABOUT,
     UI_SECTION_COUNT,
 } ui_section_t;

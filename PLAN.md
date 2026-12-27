@@ -16,6 +16,7 @@ Project overview: [README.md](README.md)
 | 8 | External speaker: USB audio (UAC host), else Bluetooth via extra ESP32 | done: USB audio with the MYND, media keys; Bluetooth not needed so far |
 | 9 | Streaming services (Spotify, SoundCloud) | deferred (Dec 2026) |
 | 10 | Podcasts (directory, RSS, subscriptions) | first version on device: browse, subscribe, play |
+| 11 | MYND over Bluetooth LE (battery, USB status, speaker volume) | done |
 
 Update this table when a step changes state.
 
@@ -119,7 +120,8 @@ only the test output until then.
   changes. Now the stream is started once per connection and never stopped (no data = no
   packets), rate changes only retune the resampler, volume/mute are sent once. The app volume is
   a separate stage: the USB volume stays at 0 dB whatever the app does, so it cannot be read or
-  restored from the panel
+  restored over USB. Since step 11 it is set over Bluetooth LE: the MYND still drops it when USB
+  audio starts (to 0, then back to about its old value), and the panel restores it
 - Done: the MYND's buttons work while the panel plays. In USB mode they only send HID consumer
   control reports (volume up/down, play/pause), handled via `usb_host_hid` in
   `components/usb_audio/usb_keys.c`. They change the panel volume; the app volume stays as is
@@ -129,7 +131,7 @@ only the test output until then.
   Power cycling the root port does not help, and the board's USB-C port (fixed 5.1k Rd, VBUS
   input-only, no switch) offers nothing to simulate a replug
 
-**Option B: Bluetooth via extra ESP32**
+**Option B: Bluetooth via extra ESP32** (not needed: USB audio works)
 
 Classic Bluetooth (A2DP) needs an original ESP32. The board's radio module slot does not help
 (Elecrow only offers ESP32-H2, nRF24, LoRa, Wi-Fi HaLow).
@@ -160,3 +162,21 @@ Checked in Dec 2026, not worth it for now:
 - Episode URLs carry tracking redirects and can be long: player path limit raised to 512
 - Open: resume position and seeking (needs HTTP Range in the HTTP source), played markers,
   M4A episodes (MP4 container), faster start (episodes often begin with a large ID3 tag/cover)
+
+### 11. MYND over Bluetooth LE
+
+The MYND app's protocol is open source (github.com/teufelaudio/mynd-app, `specs/mynd.txt`).
+Details of what the panel uses: README, "Teufel MYND over Bluetooth LE".
+
+- `components/mynd_ble`: NimBLE host on the P4, BLE controller on the C6 via esp_hosted HCI
+  (`CONFIG_ESP_HOSTED_HOST_FEAT_BT`). C6 firmware 2.3.0 has no controller set-up RPC; a 500 ms
+  wait, then the stack is bound without it
+- No pairing needed. Scan at a low duty cycle (20 ms every 160 ms) to leave air time to Wi-Fi
+- Done: battery in the display and the full screen view, USB audio status (green/amber), MYND
+  volume in Settings > SPEAKER (default 50 %, NVS), restored when the MYND changes it by itself.
+  The MYND rounds the volume to its own steps: the value it reports right after a set counts
+  as the target, otherwise the restore would loop
+- Tried: switching the source to USB over BLE to work around the replug limit - refused
+  (status 6) while USB is not up
+- Dropped: power adapter state (`08 57`) - reads 1 while the MYND powers the panel
+- Open: does BLE scanning/connection cost radio stream stability? Not seen so far

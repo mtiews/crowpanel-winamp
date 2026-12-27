@@ -29,6 +29,8 @@ typedef struct {
     bool (*save_stations)(const ui_station_t *list, size_t count);  /* list edited; may be NULL */
     uint8_t fullscreen_delay;                           /* seconds without touch until full screen, 0: off */
     void (*save_fullscreen_delay)(uint8_t seconds);     /* changed in the settings; may be NULL */
+    uint8_t speaker_volume;                             /* MYND's own volume 0..100, set over BLE */
+    void (*set_speaker_volume)(uint8_t percent, bool persist);  /* persist: user let go; may be NULL */
 } ui_hooks_t;
 
 /**

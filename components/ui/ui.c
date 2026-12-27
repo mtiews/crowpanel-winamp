@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "ui_priv.h"
 #include "library.h"
+#include "mynd_ble.h"
 #include "net.h"
 
 #include <stdio.h>
@@ -50,6 +51,9 @@ static volatile bool s_track_error;
 
 static lv_obj_t *s_time, *s_state_icon, *s_info, *s_title, *s_subtitle, *s_spectrum;
 static lv_obj_t *s_vol_label, *s_vol_slider, *s_wifi_icon;
+/* MYND status: [0] normal view, [1] full screen */
+static lv_obj_t *s_mynd_box[2], *s_mynd_usb[2], *s_mynd_bat[2], *s_mynd_pct[2];
+static lv_obj_t *s_fs_wifi;
 static lv_obj_t *s_sd_list;
 static lv_obj_t *s_main_screen;
 
@@ -585,6 +589,8 @@ static void fullscreen_tick(player_state_t state)
     }
 }
 
+static lv_obj_t *mynd_box_create(lv_obj_t *parent, int i, const lv_font_t *icons, const lv_font_t *text, int gap);
+
 static void fullscreen_create(void)
 {
     s_fs = lv_obj_create(lv_layer_top());
@@ -602,6 +608,16 @@ static void fullscreen_create(void)
     s_fs_time = lcd_label(lcd, s_font_clock, COL_LCD_ON, 92, 0);
     s_fs_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 0, 0);
     lv_obj_align(s_fs_info, LV_ALIGN_TOP_RIGHT, -22, 34);
+    lv_obj_t *status = lv_obj_create(lcd);
+    lv_obj_remove_style_all(status);
+    lv_obj_set_size(status, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(status, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(status, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(status, 18, 0);
+    lv_obj_align(status, LV_ALIGN_TOP_RIGHT, -22, 66);
+    mynd_box_create(status, 1, &lv_font_montserrat_28, s_font_title, 12);
+    s_fs_wifi = lcd_label(status, &lv_font_montserrat_28, COL_LCD_OFF, 0, 0);
+    lv_label_set_text(s_fs_wifi, LV_SYMBOL_WIFI);
     s_fs_title = lcd_label(lcd, s_font_big, COL_LCD_ON, 20, 108);
     lv_obj_set_width(s_fs_title, 736);
     lv_label_set_long_mode(s_fs_title, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
@@ -645,6 +661,63 @@ static void wifi_icon_update(void)
         c = (lv_tick_get() / 500) % 2 ? COL_LCD_DIM : COL_LCD_OFF;     /* blink */
     }
     lv_obj_set_style_text_color(s_wifi_icon, c, 0);
+    lv_obj_set_style_text_color(s_fs_wifi, c, 0);
+}
+
+static void on_mynd_icon(lv_event_t *e)
+{
+    ui_settings_open(UI_SECTION_SPEAKER);
+}
+
+/* MYND battery over BLE; the USB symbol turns amber when the speaker does not offer USB audio */
+static void mynd_update(void)
+{
+    mynd_status_t m;
+    mynd_ble_get_status(&m);
+    const int key = m.connected ? (uint8_t)m.battery | (m.sources & MYND_SOURCE_USB) << 8 : -1;
+    static int last = -2;
+    if (key == last) {
+        return;
+    }
+    last = key;
+    const char *sym = m.battery >= 90 ? LV_SYMBOL_BATTERY_FULL
+                    : m.battery >= 65 ? LV_SYMBOL_BATTERY_3
+                    : m.battery >= 40 ? LV_SYMBOL_BATTERY_2
+                    : m.battery >= 15 ? LV_SYMBOL_BATTERY_1
+                                      : LV_SYMBOL_BATTERY_EMPTY;
+    const lv_color_t c = m.battery >= 0 && m.battery < 15 ? COL_ACCENT : COL_LCD_ON;
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_hidden(s_mynd_box[i], !m.connected);
+        if (!m.connected) {
+            continue;
+        }
+        lv_obj_set_style_text_color(s_mynd_usb[i], m.sources & MYND_SOURCE_USB ? COL_LCD_ON : COL_ACCENT, 0);
+        lv_label_set_text(s_mynd_bat[i], sym);
+        lv_obj_set_style_text_color(s_mynd_bat[i], c, 0);
+        lv_obj_set_style_text_color(s_mynd_pct[i], c, 0);
+        if (m.battery >= 0) {
+            lv_label_set_text_fmt(s_mynd_pct[i], "%d%%", m.battery);
+        } else {
+            lv_label_set_text(s_mynd_pct[i], "--");
+        }
+    }
+}
+
+/* Row of USB symbol, battery symbol and percent; hidden until the speaker is connected */
+static lv_obj_t *mynd_box_create(lv_obj_t *parent, int i, const lv_font_t *icons, const lv_font_t *text, int gap)
+{
+    lv_obj_t *box = s_mynd_box[i] = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(box, gap, 0);
+    lv_obj_set_hidden(box, true);
+    s_mynd_usb[i] = lcd_label(box, icons, COL_ACCENT, 0, 0);
+    lv_label_set_text(s_mynd_usb[i], LV_SYMBOL_USB);
+    s_mynd_bat[i] = lcd_label(box, icons, COL_LCD_ON, 0, 0);
+    s_mynd_pct[i] = lcd_label(box, text, COL_LCD_ON, 0, 0);
+    return box;
 }
 
 /* ---------- periodic refresh ---------- */
@@ -736,6 +809,7 @@ static void ui_tick(lv_timer_t *t)
 
     spectrum_update(st.state == PLAYER_STATE_PLAYING);
     wifi_icon_update();
+    mynd_update();
     keys_tick();
     ui_find_tick();
     ui_podcast_tick();
@@ -1077,6 +1151,11 @@ void ui_init(lv_display_t *disp, const ui_station_t *stations, size_t station_co
     lv_obj_set_clickable(s_wifi_icon, true);    /* shortcut to the Wi-Fi settings */
     lv_obj_set_ext_click_area(s_wifi_icon, 16);
     lv_obj_add_event_cb(s_wifi_icon, on_wifi_icon, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *mynd = mynd_box_create(lcd, 0, &lv_font_montserrat_20, s_font_small, 8);
+    lv_obj_align(mynd, LV_ALIGN_TOP_RIGHT, -54, 16);
+    lv_obj_set_clickable(mynd, true);
+    lv_obj_set_ext_click_area(mynd, 12);
+    lv_obj_add_event_cb(mynd, on_mynd_icon, LV_EVENT_CLICKED, NULL);
     s_info = lcd_label(lcd, s_font_small, COL_LCD_DIM, 14, 58);
     s_title = lcd_label(lcd, s_font_title, COL_LCD_ON, 12, 82);
     lv_obj_set_width(s_title, COL_W - 44);

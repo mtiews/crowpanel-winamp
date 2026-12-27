@@ -8,6 +8,7 @@
 #include "player.h"
 #include "ui.h"
 #include "usb_audio.h"
+#include "mynd_ble.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,9 @@ static const char *TAG = "main";
 #define NVS_NAMESPACE       "app"
 #define NVS_KEY_BRIGHTNESS  "brightness"
 #define NVS_KEY_FULLSCREEN  "fs_delay"
+#define NVS_KEY_MYND_VOLUME "mynd_vol"
 #define DEFAULT_FULLSCREEN  30          /* seconds without touch until the full screen view */
+#define DEFAULT_MYND_VOLUME 50          /* MYND speaker volume set over BLE, percent */
 #define NVS_KEY_SD_FOLDER   "sd_folder"
 #define DEFAULT_BRIGHTNESS  100
 #define STATIONS_FILE       BOARD_SD_MOUNT_POINT "/radio.m3u"
@@ -290,6 +293,28 @@ static void save_fullscreen_delay(uint8_t seconds)
     }
 }
 
+static uint8_t mynd_volume_load(void)
+{
+    uint8_t value = DEFAULT_MYND_VOLUME;
+    nvs_handle_t h;
+    if (nvs_open(NVS_NAMESPACE, NVS_READONLY, &h) == ESP_OK) {
+        nvs_get_u8(h, NVS_KEY_MYND_VOLUME, &value);
+        nvs_close(h);
+    }
+    return value <= 100 ? value : DEFAULT_MYND_VOLUME;
+}
+
+static void set_mynd_volume(uint8_t percent, bool persist)
+{
+    mynd_ble_set_volume(percent);
+    nvs_handle_t h;
+    if (persist && nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, NVS_KEY_MYND_VOLUME, percent);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
 /* Media keys of the USB speaker drive the player UI */
 static void on_usb_key(usb_audio_key_t key, bool pressed, void *ctx)
 {
@@ -363,6 +388,10 @@ void app_main(void)
     const ui_station_t *stations = NULL;
     const size_t station_count = stations_get(&stations);
     const esp_err_t net_err = net_init();
+    const uint8_t mynd_volume = mynd_volume_load();
+    if (net_err == ESP_OK && mynd_ble_init(mynd_volume) != ESP_OK) {
+        ESP_LOGW(TAG, "MYND BLE not available");
+    }
     sd_folder_load();
     const ui_hooks_t hooks = {
         .brightness = brightness_load(),
@@ -373,6 +402,8 @@ void app_main(void)
         .save_stations = stations_save,
         .fullscreen_delay = fullscreen_delay_load(),
         .save_fullscreen_delay = save_fullscreen_delay,
+        .speaker_volume = mynd_volume,
+        .set_speaker_volume = set_mynd_volume,
     };
 
     if (lvgl_port_lock(0)) {

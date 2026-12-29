@@ -33,7 +33,7 @@ static const char *TAG = "mynd_ble";
 #define VOLUME_SETTLE_MS    1000        /* speaker changed its volume: wait, then restore ours */
 #define VOLUME_ECHO_MS      2000        /* report this soon after a set: the value the speaker took */
 #define VOLUME_STEP_MAX     5           /* the speaker rounds to its own steps, at most this far */
-#define CTRL_READY_MS       500         /* C6 firmware 2.3.0 lacks the controller RPCs: don't wait long */
+#define CTRL_READY_MS       500         /* C6 firmware before 2.6 lacks the controller RPCs: don't wait long */
 #define QUEUE_LEN           16
 
 /* Commands */

@@ -22,7 +22,7 @@ Source of truth: Elecrow's ESP-IDF examples
 | STC8H1K co-processor | I2C 0x2F. Reg 0x20 = backlight PWM 0..100. Also battery info (0x00), GPIO in (0x10) / out (0x18): out 0 = touch RST, 1 = camera RST, 2 = audio amp enable, 3 = LCD backlight power |
 | Audio out | I2S std mode, no codec: LRCLK 21, BCLK 22, DATA 23. Simple amp; Elecrow example plays WAV only. Speakers are wired directly to the board |
 | SD card | SDMMC slot 0, 1-bit only (D1..D3 pins are used by display/touch): CLK 43, CMD 44, D0 39 |
-| Wi-Fi/BLE | ESP32-C6 co-processor, esp_hosted over SDIO slot 1, 4-bit, 40 MHz: CMD 54, CLK 53, D0..D3 52/51/50/49, C6 reset GPIO 20. C6 ships with esp_hosted firmware 2.3.0 (verified); host uses esp_hosted 3.1 in compatibility mode |
+| Wi-Fi/BLE | ESP32-C6 co-processor, esp_hosted over SDIO slot 1, 4-bit, 40 MHz: CMD 54, CLK 53, D0..D3 52/51/50/49, C6 reset GPIO 20. C6 shipped with esp_hosted 2.3.0; updated to our own 3.1.0 build (`tools/c6_firmware`, Wi-Fi + BLE) via SD card OTA, versions match. Emergency UART pads on the board's bottom: P25 TXD0, P21 RXD0, P31 GND, P36 IO9 |
 | USB 2.0 | Native port J16 (V1.0 schematic): CC1/CC2 fixed 5.1k Rd (sink only, no PD/CC controller), VBUS input-only via Schottky diodes (board cannot supply 5 V), D+/D- via 22R straight to the P4. Nothing on the port is software controllable |
 | Serial | CH340K; the COM port changes on reconnect (was COM9, now COM12) - check before flashing |
 

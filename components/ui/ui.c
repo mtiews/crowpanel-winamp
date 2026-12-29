@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -731,7 +732,11 @@ int64_t ui_last_refresh_us(void)
 
 static void ui_tick(lv_timer_t *t)
 {
-    s_last_refresh_us = esp_timer_get_time();
+    const int64_t now = esp_timer_get_time();
+    if (s_last_refresh_us && (now < s_last_refresh_us || now - s_last_refresh_us > 5 * 1000 * 1000)) {
+        ESP_LOGW("ui", "esp_timer jump between refreshes: %lld -> %lld us", s_last_refresh_us, now);
+    }
+    s_last_refresh_us = now;
     if (s_track_finished) {
         s_track_finished = false;
         if (s_mode == MODE_SD) {

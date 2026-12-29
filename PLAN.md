@@ -42,19 +42,17 @@ Speakers are wired directly to the board, so audio can be tested without any ext
 ### 5. Wi-Fi via ESP32-C6
 
 - `components/net`: esp_hosted 3.1 + esp_wifi_remote 1.6, SDIO slot 1, 4-bit, 40 MHz
-- Scan works. The C6 runs esp_hosted firmware 2.3.0; the 3.x host runs it in compatibility mode
-  and logs "major version mismatch - OTA coprocessor from host"
+- Scan works. The C6 shipped with esp_hosted firmware 2.3.0; the 3.x host ran it in compatibility
+  mode ("major version mismatch - OTA coprocessor from host"). Updated to 3.1.0 on 2026-12-29
 - Station connect works (credentials in git-ignored `main/wifi_secrets.h`, auto-reconnect)
-- C6 firmware 2.3.0 quirks: the first connect after switching networks usually drops with
+- C6 firmware 2.3.0 quirks (workarounds still in place, not re-checked with 3.1.0): the first connect after switching networks usually drops with
   reason 8 (ASSOC_LEAVE), the second attempt works, so a user-picked network is tried up to
   3 times. The STA config is set twice per connect (first one after a change was not applied
   reliably)
-- Open (deferred): C6 firmware update via host OTA (`esp_hosted_slave_ota_*`, image read from
-  the SD card). The C6 (ESP32-C6-MINI-1-N4, 4 MB) has no known UART/boot access, so a failed
-  update cannot be recovered. Preferred image: Elecrow's official C6 firmware V2.12.3
-  (`example/CrowPanel_Advance_ESP32-P4 Display_Firmware_Upgrade_Guide/` in the Elecrow repo,
-  `network_adapter.bin`). An own esp_hosted 3.x build would avoid compatibility mode but is
-  untested on this board
+- Done: C6 firmware update via host OTA (`net_coprocessor_update`, image `c6/network_adapter.bin`
+  on the SD card, built from `tools/c6_firmware` = esp_hosted 3.1.0 Wi-Fi + BLE). Worked on the
+  first complete image; the C6 bootloader from the factory firmware boots the IDF 6.1 app.
+  Emergency UART access: test pads on the board's bottom (README, "C6 co-processor firmware")
 - Credentials are managed on the touchscreen (step 7)
 
 ### 6. Internet radio
@@ -169,8 +167,12 @@ The MYND app's protocol is open source (github.com/teufelaudio/mynd-app, `specs/
 Details of what the panel uses: README, "Teufel MYND over Bluetooth LE".
 
 - `components/mynd_ble`: NimBLE host on the P4, BLE controller on the C6 via esp_hosted HCI
-  (`CONFIG_ESP_HOSTED_HOST_FEAT_BT`). C6 firmware 2.3.0 has no controller set-up RPC; a 500 ms
-  wait, then the stack is bound without it
+  (`CONFIG_ESP_HOSTED_HOST_FEAT_BT`). C6 firmware 2.3.0 had no controller set-up RPC (500 ms
+  wait, then the stack is bound without it); 3.1.0 has it
+- Seen with C6 firmware 2.3.0 and BLE running: once a UI freeze of ~2 min (esp_timer seemed to
+  jump ahead, all esp_timer alarms waited), once an interrupt watchdog reset in the esp_hosted
+  SDIO write task. Led to the C6 update. Diagnostics stay in place: `main` compares esp_timer
+  with the FreeRTOS tick and logs clock jumps; a UI refresh time in the future kicks esp_timer
 - No pairing needed. Scan at a low duty cycle (20 ms every 160 ms) to leave air time to Wi-Fi
 - Done: battery in the display and the full screen view, USB audio status (green/amber), MYND
   volume in Settings > SPEAKER (default 50 %, NVS), restored when the MYND changes it by itself.

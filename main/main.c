@@ -28,6 +28,7 @@ static const char *TAG = "main";
 #define AUDIO_SAMPLE_RATE   44100   /* initial rate; the player switches per file */
 #define START_VOLUME        20      /* quiet start (-26 dB), adjustable in the UI */
 #define NVS_NAMESPACE       "app"
+#define C6_IMAGE_FILE       "c6/network_adapter.bin"  /* on the SD card: C6 firmware update */
 #define NVS_KEY_BRIGHTNESS  "brightness"
 #define NVS_KEY_FULLSCREEN  "fs_delay"
 #define NVS_KEY_MYND_VOLUME "mynd_vol"
@@ -337,14 +338,43 @@ static void on_usb_key(usb_audio_key_t key, bool pressed, void *ctx)
 #define UI_STALL_US     (3 * 1000 * 1000)
 #define DIAG_PERIOD_S   10
 
-/* Logs all task states when the UI stops refreshing (debug aid for UI hangs) */
+#define CLOCK_JUMP_US   (200 * 1000)
+
+static void kick_cb(void *arg)
+{
+    ESP_LOGW(TAG, "esp_timer kick fired");
+}
+
+/* Logs all task states when the UI stops refreshing (debug aid for UI hangs).
+ * Also compares esp_timer with the FreeRTOS tick: once esp_timer returned a time ~2 min ahead,
+ * every esp_timer alarm (LVGL tick included) then waited for the real time to catch up. */
 static void ui_watch_task(void *arg)
 {
-    bool reported = false;
+    bool reported = false, kicked = false;
     uint32_t last_reads = 0, last_presses = 0;
+    int64_t last_offset = INT64_MIN;
+    esp_timer_handle_t kick = NULL;
+    const esp_timer_create_args_t kick_args = { .callback = kick_cb, .name = "kick" };
+    esp_timer_create(&kick_args, &kick);
     for (int n = 1;; n++) {
         vTaskDelay(pdMS_TO_TICKS(1000));
-        const int64_t age = esp_timer_get_time() - ui_last_refresh_us();
+        const int64_t now = esp_timer_get_time();
+        const int64_t ticks_us = (int64_t)xTaskGetTickCount() * portTICK_PERIOD_MS * 1000;
+        const int64_t offset = now - ticks_us;
+        if (last_offset != INT64_MIN && llabs(offset - last_offset) > CLOCK_JUMP_US) {
+            ESP_LOGE(TAG, "clock jump: esp_timer %lld us, tick time %lld us, offset changed by %lld ms", now,
+                     ticks_us, (offset - last_offset) / 1000);
+        }
+        last_offset = offset;
+        const int64_t age = now - ui_last_refresh_us();
+        if (age < -UI_STALL_US && !kicked && kick) {
+            /* Last refresh lies in the future: re-arm the esp_timer alarm from the real time */
+            kicked = true;
+            ESP_LOGE(TAG, "UI refresh time %lld ms in the future, kicking esp_timer", -age / 1000);
+            esp_timer_start_once(kick, 1000);
+        } else if (age >= 0) {
+            kicked = false;
+        }
         if (n % DIAG_PERIOD_S == 0) {
             uint32_t reads, presses;
             board_touch_stats(&reads, &presses);
@@ -353,7 +383,7 @@ static void ui_watch_task(void *arg)
             last_reads = reads;
             last_presses = presses;
         }
-        if (age > UI_STALL_US && !reported) {
+        if ((age > UI_STALL_US || age < -UI_STALL_US) && !reported) {
             reported = true;
             char *list = malloc(4096);
             if (list) {
@@ -363,7 +393,7 @@ static void ui_watch_task(void *arg)
                 free(list);
             }
             esp_intr_dump(stdout);  /* which interrupts sit on which core */
-        } else if (age <= UI_STALL_US && reported) {
+        } else if (age <= UI_STALL_US && age >= -UI_STALL_US && reported) {
             reported = false;
             ESP_LOGW(TAG, "UI running again");
         }
@@ -388,6 +418,10 @@ void app_main(void)
     const ui_station_t *stations = NULL;
     const size_t station_count = stations_get(&stations);
     const esp_err_t net_err = net_init();
+    if (net_err == ESP_OK && s_sd_mounted &&
+        net_coprocessor_update(BOARD_SD_MOUNT_POINT "/" C6_IMAGE_FILE) == ESP_OK) {
+        esp_restart();      /* the C6 is reset on start-up and boots the new image */
+    }
     const uint8_t mynd_volume = mynd_volume_load();
     if (net_err == ESP_OK && mynd_ble_init(mynd_volume) != ESP_OK) {
         ESP_LOGW(TAG, "MYND BLE not available");

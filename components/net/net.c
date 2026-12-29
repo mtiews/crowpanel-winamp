@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "esp_check.h"
 #include "esp_event.h"
+#include "esp_app_format.h"
 #include "esp_hosted.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -504,6 +506,91 @@ esp_err_t net_forget(const char *ssid)
         esp_wifi_disconnect();  /* the disconnect event then looks for another known network */
     }
     return i >= 0 ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+/* ---------- co-processor firmware update ---------- */
+
+#define CP_OTA_CHUNK    1400
+#define CP_CHIP_ID      ESP_CHIP_ID_ESP32C6
+
+static void cp_image_done(const char *path, const char *suffix)
+{
+    char done[160];
+    snprintf(done, sizeof(done), "%s%s", path, suffix);
+    remove(done);
+    if (rename(path, done) != 0) {
+        remove(path);   /* never run the same update twice */
+    }
+}
+
+esp_err_t net_coprocessor_update(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    esp_image_header_t hdr;
+    const bool header_ok = fread(&hdr, sizeof(hdr), 1, f) == 1 && hdr.magic == ESP_IMAGE_HEADER_MAGIC &&
+                           hdr.chip_id == CP_CHIP_ID;
+    struct stat st;
+    const long size = stat(path, &st) == 0 ? (long)st.st_size : -1;
+    rewind(f);
+    if (!header_ok || size <= 0) {
+        ESP_LOGE(TAG, "%s is no ESP32-C6 app image, ignored", path);
+        fclose(f);
+        cp_image_done(path, ".failed");
+        return ESP_ERR_INVALID_ARG;
+    }
+    ESP_LOGW(TAG, "updating the C6 co-processor from %s (%ld bytes), firmware now %s", path, size,
+             s_coproc_version[0] ? s_coproc_version : "unknown");
+    esp_wifi_stop();
+
+    uint8_t *chunk = malloc(CP_OTA_CHUNK);
+    esp_err_t err = chunk ? esp_hosted_slave_ota_begin() : ESP_ERR_NO_MEM;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "C6 update: begin failed: %s", esp_err_to_name(err));
+    }
+    long sent = 0;
+    int last_pct = -1;
+    while (err == ESP_OK) {
+        const size_t n = fread(chunk, 1, CP_OTA_CHUNK, f);
+        if (n == 0) {
+            break;
+        }
+        err = esp_hosted_slave_ota_write(chunk, n);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "C6 update: write at %ld failed: %s", sent, esp_err_to_name(err));
+        }
+        sent += n;
+        const int pct = (int)(sent * 100 / size);
+        if (pct / 10 != last_pct / 10) {
+            last_pct = pct;
+            ESP_LOGI(TAG, "C6 update: %d%%", pct);
+        }
+    }
+    fclose(f);
+    free(chunk);
+    if (err == ESP_OK && sent != size) {
+        ESP_LOGE(TAG, "C6 update: read %ld of %ld bytes", sent, size);
+        err = ESP_ERR_INVALID_SIZE;     /* skip end: the C6 keeps its old firmware */
+    } else if (err == ESP_OK) {
+        err = esp_hosted_slave_ota_end();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "C6 update: end failed: %s", esp_err_to_name(err));
+        }
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "C6 update failed after %ld bytes, the C6 keeps its firmware", sent);
+        cp_image_done(path, ".failed");
+        esp_wifi_start();
+        return err;
+    }
+    /* Firmware 2.6+ needs an explicit activate; older ones switch the boot slot on end */
+    const esp_err_t act = esp_hosted_slave_ota_activate();
+    ESP_LOGW(TAG, "C6 update written%s; restart to boot it",
+             act == ESP_OK ? " and activated" : " (no activate call on this firmware)");
+    cp_image_done(path, ".done");
+    return ESP_OK;
 }
 
 const char *net_coprocessor_version(void)

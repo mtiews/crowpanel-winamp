@@ -204,9 +204,30 @@ the write to complete and pauses 150 ms. The battery is also polled every 60 s.
 Observed: setting the source to USB (`08 81 00 02`) fails with status 6 while USB is not
 connected, and `08 57` (power adapter) reads 1 while the MYND powers the panel.
 
-The co-processor's esp_hosted firmware 2.3.0 lacks the controller set-up calls of newer host
-versions (it logs `controller init failed ... CP not ready`), but its BLE controller works over
-hosted HCI anyway.
+BLE needs C6 co-processor firmware with Bluetooth over hosted HCI. The board ships with esp_hosted
+2.3.0: BLE works with it too (the controller set-up call fails, the panel binds the stack anyway),
+but the panel ran into watchdog resets and UI freezes with it. Update the C6 as below.
+
+## C6 co-processor firmware
+
+The Wi-Fi/Bluetooth chip runs its own firmware. `tools/c6_firmware` builds one that matches the
+host's esp_hosted version (3.1.0, Wi-Fi + BLE over SDIO), with the partition layout of Elecrow's
+official C6 update:
+
+```sh
+cd tools/c6_firmware
+idf.py set-target esp32c6
+idf.py build            # -> build/network_adapter.bin
+```
+
+To install it, copy `network_adapter.bin` to the SD card as `c6/network_adapter.bin` and restart
+the panel. It writes the image to the C6 over the hosted link (OTA, about 10 s, the screen stays
+dark), renames the file to `.done` (or `.failed`) and restarts. The log then shows
+`esp-hosted fw versions: host=3.1.0 coprocessor=3.1.0 (match)`.
+
+Emergency access, should the C6 ever not boot: test pads on the bottom of the V1.0 board, next to
+the C6 module - P25 TXD0, P21 RXD0, P37 3V3, P31 GND, P36 IO9 (boot). Tie IO9 to GND, restart the
+panel (it resets the C6 via GPIO 20) and flash with esptool through a 3.3 V USB-UART adapter.
 
 ## Build
 
@@ -236,6 +257,7 @@ The board connects via its UART USB-C port (CH340K serial chip).
 | `components/ui` | LVGL player screen (radio and podcast tabs with search and edit mode, SD browser) and settings screen |
 | `main` | Application entry, SD card mount, station list (`radio.m3u`), settings in NVS |
 | `tools/idf-env.ps1` | Sets up an ESP-IDF shell outside VS Code (local install paths) |
+| `tools/c6_firmware` | Firmware for the ESP32-C6 co-processor (esp_hosted 3.1.0, Wi-Fi + BLE), installed from the SD card |
 
 ## Links
 

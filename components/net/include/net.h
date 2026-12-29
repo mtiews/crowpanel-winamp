@@ -81,6 +81,15 @@ bool net_is_known(const char *ssid);
 const char *net_coprocessor_version(void);
 
 /**
+ * @brief Update the C6 co-processor firmware (OTA over the hosted link) from an app image file,
+ *        e.g. network_adapter.bin of tools/c6_firmware. Stops Wi-Fi. The file is renamed to
+ *        *.done or *.failed afterwards so it runs only once. Restart afterwards to boot it.
+ *
+ * @return ESP_ERR_NOT_FOUND when there is no such file
+ */
+esp_err_t net_coprocessor_update(const char *path);
+
+/**
  * @brief Add a network to the known list without connecting (e.g. provisioning defaults).
  */
 esp_err_t net_add_known(const char *ssid, const char *password);
